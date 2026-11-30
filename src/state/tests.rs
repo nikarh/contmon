@@ -621,6 +621,57 @@ fn oneshots() {
 }
 
 #[test]
+fn an_exit_is_reported_once_whichever_sees_it_first() {
+    let mut h = Host::new();
+    h.create("c1", "backup", Some("site"), "backup", "sha256:img1", "no");
+    h.start("c1");
+    h.take();
+    h.wait(4000);
+    // It exits, and a comparison with Docker sees that before the die event is handled.
+    let now = iso(h.now);
+    h.with("c1", |i| {
+        i.state.status = "exited".into();
+        i.state.running = false;
+        i.state.finished_at = now;
+    });
+    let all = h.docker.values().map(|i| (i.clone(), None)).collect();
+    h.observe(Observation::Sync(all));
+    h.send("c1", "die", &[("exitCode", "0")]);
+    // One exit, not two.
+    assert_eq!(h.take(), [(Kind::Exited, Severity::Good)]);
+    assert_eq!(h.slot("compose:site/backup").status, Status::Completed);
+    // The next run's exit is reported as usual.
+    h.wait(HOUR);
+    h.start("c1");
+    h.wait(4000);
+    h.die("c1", 0, false);
+    assert_eq!(
+        h.take(),
+        [
+            (Kind::Started, Severity::Info),
+            (Kind::Exited, Severity::Good)
+        ]
+    );
+    // The other way round: the die event first, then a comparison with what Docker records as the finish, a few
+    // milliseconds before the event's time.
+    h.wait(HOUR);
+    h.start("c1");
+    h.wait(4000);
+    h.die("c1", 0, false);
+    let finished = iso(h.now - 3);
+    h.with("c1", |i| i.state.finished_at = finished);
+    let all = h.docker.values().map(|i| (i.clone(), None)).collect();
+    h.observe(Observation::Sync(all));
+    assert_eq!(
+        h.take(),
+        [
+            (Kind::Started, Severity::Info),
+            (Kind::Exited, Severity::Good)
+        ]
+    );
+}
+
+#[test]
 fn services_others_wait_for_are_oneshots() {
     let mut h = Host::new();
     h.create(

@@ -26,6 +26,8 @@ const DEFAULT_STOP_TIMEOUT: i64 = 10_000;
 /// A die within the stop timeout plus this after a stopping signal was asked for (`docker stop`, a recreation,
 /// `docker kill`), not a crash. Docker sends SIGKILL once the timeout is over, which renews it.
 const STOP_MARGIN: i64 = MINUTE;
+/// A finish Docker records this close to the time of a die event already handled is that die's.
+const SAME_EXIT: i64 = 1000;
 /// A tracked container left without a container this long is reported as removed: a replacement usually follows
 /// within seconds.
 const REMOVED_AFTER: i64 = MINUTE;
@@ -312,6 +314,10 @@ pub struct Instance {
     /// Docker says as it is.
     #[serde(default)]
     pub imported: bool,
+    /// The finish of an exit a comparison with Docker found and reported, so that its die event, handled after
+    /// the comparison, doesn't report it again.
+    #[serde(default)]
+    pub exit_reported: Option<i64>,
 }
 
 /// What a tracked container keeps of its last container, after that one is gone too.
@@ -811,6 +817,7 @@ impl State {
             role,
             kill: None,
             imported: self.importing,
+            exit_reported: None,
         };
         let id = instance.id.clone();
         self.place(instance, slot_id, at, missed, fx);
@@ -1242,6 +1249,16 @@ impl State {
                     .and_then(|c| c.parse::<i64>().ok())
                     .or_else(|| observed.inspect.as_ref().map(|i| i.state.exit_code))
                     .unwrap_or(0);
+                // A comparison with Docker, between this die and its handling, may have reported this exit.
+                let reported = observed
+                    .inspect
+                    .as_ref()
+                    .and_then(|i| parse_rfc3339(&i.state.finished_at))
+                    .is_some_and(|f| {
+                        self.containers
+                            .get(id)
+                            .is_some_and(|c| c.exit_reported == Some(f))
+                    });
                 if let Some(inspect) = &observed.inspect {
                     self.update(inspect, fx);
                 }
@@ -1331,7 +1348,7 @@ impl State {
                 if let Some(slot) = self.slots.get_mut(&slot_id) {
                     slot.last_exit = Some(code);
                 }
-                if !looping {
+                if !looping && !reported {
                     Self::emit(
                         fx,
                         slot_id,
@@ -1849,11 +1866,15 @@ impl State {
                     missed.clone(),
                 );
             }
-            if finished.is_some()
-                && finished != known.finished_at
-                && !inspect.state.running
-                && !looping
-            {
+            // The exit known already, from its die event: that one has the event's time, a little apart from the
+            // finish Docker records.
+            let known_exit = finished
+                .zip(known.finished_at)
+                .is_some_and(|(f, k)| (f - k).abs() < SAME_EXIT);
+            if finished.is_some() && !known_exit && !inspect.state.running && !looping {
+                if let Some(c) = self.containers.get_mut(&inspect.id) {
+                    c.exit_reported = finished;
+                }
                 let code = inspect.state.exit_code;
                 let (severity, message) = if inspect.state.oom_killed {
                     (Severity::Critical, "Killed: out of memory".to_owned())
