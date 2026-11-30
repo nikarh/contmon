@@ -1109,3 +1109,66 @@ fn repeated_oom_kills_fold() {
     );
     assert_eq!(events[1].data["more"], 11);
 }
+
+/// One-off runs (`docker run --rm`, or a container removed within minutes): a completed run, archived once gone,
+/// its removal no warning. A Compose service or a plain container that lived is still reported.
+#[test]
+fn throwaway_containers() {
+    let mut h = Host::new();
+    h.create("c1", "amazing_hodgkin", None, "", "sha256:img1", "no");
+    h.with("c1", |i| i.host_config.auto_remove = true);
+    // The role and the snapshot come from the creation: as if created with --rm.
+    let image = h
+        .state
+        .images
+        .get("sha256:img1")
+        .map(|i| i.defaults.clone());
+    let snapshot = Snapshot::new(&h.docker["c1"], image.as_ref());
+    h.state.containers.get_mut("c1").unwrap().snapshot = snapshot;
+    h.start("c1");
+    h.wait(2000);
+    h.die("c1", 0, false);
+    h.destroy("c1");
+    h.wait(2 * MINUTE);
+    h.tick();
+    let events = h.take_events();
+    assert_eq!(
+        events.last().map(|e| (e.kind, e.severity)),
+        Some((Kind::Removed, Severity::Info))
+    );
+    assert!(
+        h.slot("name:amazing_hodgkin")
+            .archived(h.now, &h.state.settings)
+    );
+
+    // A plain container that ran for a day: its removal is news, and it stays shown a while.
+    h.create("c2", "db", None, "", "sha256:img1", "always");
+    h.start("c2");
+    h.wait(DAY);
+    h.stop("c2");
+    h.destroy("c2");
+    h.wait(2 * MINUTE);
+    h.tick();
+    let events = h.take_events();
+    assert_eq!(
+        events.last().map(|e| (e.kind, e.severity)),
+        Some((Kind::Removed, Severity::Warning))
+    );
+    assert!(!h.slot("name:db").archived(h.now, &h.state.settings));
+
+    // A Compose service removed right away isn't a throwaway.
+    h.create(
+        "c3",
+        "web",
+        Some("site"),
+        "web",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.destroy("c3");
+    h.wait(2 * MINUTE);
+    assert!(
+        !h.slot("compose:site/web")
+            .archived(h.now, &h.state.settings)
+    );
+}

@@ -31,6 +31,8 @@ const STOP_MARGIN: i64 = MINUTE;
 const REMOVED_AFTER: i64 = MINUTE;
 /// Restarts are counted over this long.
 const RESTARTS_KEPT: i64 = DAY;
+/// A container removed this soon after its creation was a throwaway (see [`Slot::ephemeral`]).
+const THROWAWAY_WITHIN: i64 = 10 * MINUTE;
 /// OOM kills of one container are reported once in this long; the others are counted into the next report.
 const OOM_EVERY: i64 = HOUR;
 
@@ -360,6 +362,11 @@ pub struct Slot {
     pub update_available: Option<ImageRef>,
     /// Containers it has had.
     pub instances: i64,
+    /// Every container it had so far was a throwaway: run with `--rm`, or removed within minutes of its creation,
+    /// and not part of a Compose project. Once it has none left it is archived at once, and its removal isn't news.
+    /// Saved before it was known: not.
+    #[serde(default)]
+    pub ephemeral: bool,
 }
 
 impl Slot {
@@ -374,7 +381,7 @@ impl Slot {
 
     pub fn archived(&self, now: i64, settings: &Settings) -> bool {
         self.empty_since
-            .is_some_and(|since| now - since >= settings.archive_after)
+            .is_some_and(|since| self.ephemeral || now - since >= settings.archive_after)
     }
 }
 
@@ -671,7 +678,8 @@ impl State {
     fn role_of(&self, inspect: &Inspect, key: &str) -> Role {
         let labels = &inspect.config.labels;
         let explicit = labels.contains_key(identity::ROLE_LABEL);
-        if !explicit && self.completions.contains(key) {
+        // Others wait for it to complete, or it is removed once it exits (`--rm`): it runs to completion.
+        if !explicit && (self.completions.contains(key) || inspect.host_config.auto_remove) {
             return Role::Oneshot;
         }
         identity::role(labels, &inspect.host_config.restart_policy.name)
@@ -718,6 +726,7 @@ impl State {
                 removal_reported: false,
                 update_available: None,
                 instances: 0,
+                ephemeral: true,
             },
         );
         fx.push(Effect::SaveSlot(id));
@@ -1600,10 +1609,12 @@ impl State {
         c.removed = Some(ts);
         c.state = "removed".into();
         let slot_id = c.slot;
+        let throwaway = c.snapshot.auto_remove || ts - c.created < THROWAWAY_WITHIN;
         fx.push(Effect::SaveContainer(id.to_owned()));
         // Saved from what's in `removed`.
         self.removed.push(c);
         if let Some(slot) = self.slots.get_mut(&slot_id) {
+            slot.ephemeral &= throwaway && slot.project.is_none();
             slot.containers.retain(|x| x != id);
             if slot.containers.is_empty() {
                 slot.empty_since = Some(ts);
@@ -1678,7 +1689,7 @@ impl State {
             {
                 slot.removal_reported = true;
                 changed = true;
-                let severity = if slot.role == Role::Oneshot {
+                let severity = if slot.role == Role::Oneshot || slot.ephemeral {
                     Severity::Info
                 } else {
                     Severity::Warning
