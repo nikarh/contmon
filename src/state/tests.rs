@@ -681,6 +681,41 @@ fn stopped_service_and_removal() {
     assert_eq!(h.take(), []);
 }
 
+/// Docker may report the stop before the die: the container is stopped all along, never failed.
+#[test]
+fn stop_reported_before_die() {
+    let mut h = Host::new();
+    h.create(
+        "c1",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("c1");
+    h.send("c1", "kill", &[("signal", "15")]);
+    let now = iso(h.now);
+    h.with("c1", |i| {
+        i.state.status = "exited".into();
+        i.state.running = false;
+        i.state.exit_code = 137;
+        i.state.finished_at = now;
+    });
+    h.send("c1", "stop", &[]);
+    h.send("c1", "die", &[("exitCode", "137")]);
+    let spans: Vec<Status> = h
+        .effects
+        .iter()
+        .filter_map(|e| match e {
+            Effect::Span { status, .. } => Some(*status),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(spans.last(), Some(&Status::Stopped));
+    assert!(!spans.contains(&Status::Failed), "{spans:?}");
+}
+
 #[test]
 fn renaming_a_running_container() {
     let mut h = Host::new();

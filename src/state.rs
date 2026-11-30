@@ -496,6 +496,19 @@ pub struct State {
     pub removed: Vec<Instance>,
 }
 
+/// A container's health, while it runs: a stopped one keeps the last result of its check.
+fn running_health(inspect: &Inspect) -> Option<String> {
+    if !inspect.state.running {
+        return None;
+    }
+    inspect
+        .state
+        .health
+        .as_ref()
+        .map(|h| h.status.clone())
+        .filter(|h| !h.is_empty())
+}
+
 /// Sets a field of an event's data (an object).
 fn set(data: &mut Value, key: &str, value: Value) {
     if let Some(object) = data.as_object_mut() {
@@ -718,12 +731,7 @@ impl State {
             image: image.clone(),
             restart_count: inspect.restart_count,
             state: inspect.state.status.clone(),
-            health: inspect
-                .state
-                .health
-                .as_ref()
-                .map(|h| h.status.clone())
-                .filter(|h| !h.is_empty()),
+            health: running_health(inspect),
             health_output: health_output(inspect),
             started_at: parse_rfc3339(&inspect.state.started_at),
             finished_at: parse_rfc3339(&inspect.state.finished_at),
@@ -902,17 +910,19 @@ impl State {
                 "created" => Status::Created,
                 _ => {
                     let code = c.exit_code.unwrap_or(0);
-                    if c.oom_killed && !c.stopped {
+                    // A kill not yet followed by its die (Docker may report the stop first) was asked for too.
+                    let stopped = c.stopped || c.kill.is_some();
+                    if c.oom_killed && !stopped {
                         Status::Failed
                     } else if c.role == Role::Oneshot {
                         if code == 0 {
                             Status::Completed
-                        } else if c.stopped {
+                        } else if stopped {
                             Status::Stopped
                         } else {
                             Status::Failed
                         }
-                    } else if c.stopped || code == 0 {
+                    } else if stopped || code == 0 {
                         Status::Stopped
                     } else {
                         Status::Failed
@@ -1020,12 +1030,7 @@ impl State {
             return;
         };
         c.state.clone_from(&inspect.state.status);
-        c.health = inspect
-            .state
-            .health
-            .as_ref()
-            .map(|h| h.status.clone())
-            .filter(|h| !h.is_empty());
+        c.health = running_health(inspect);
         c.health_output = health_output(inspect);
         if let Some(started) = parse_rfc3339(&inspect.state.started_at) {
             c.started_at = Some(started);
@@ -1084,6 +1089,17 @@ impl State {
             "kill" => {
                 if let Some(c) = self.containers.get_mut(id) {
                     c.kill = Some((ts, attributes.get("signal").cloned().unwrap_or_default()));
+                }
+            }
+            // Only a stop asked for through the API (`docker stop`, Compose, an updater) is reported.
+            "stop" => {
+                if let Some(inspect) = &observed.inspect {
+                    self.update(inspect, fx);
+                }
+                if let Some(c) = self.containers.get_mut(id)
+                    && c.state != "running"
+                {
+                    c.stopped = true;
                 }
             }
             "start" => {
@@ -1435,11 +1451,14 @@ impl State {
                 .is_some_and(|s| s.instances <= 0 && s.containers.is_empty());
             let target = self.slot_for(&identity.key, &new_name, None, None, instance.role, ts, fx);
             instance.slot = target;
-            fx.push(Effect::MoveContainer {
-                container: id.to_owned(),
-                from: slot_id,
-                to: target,
-            });
+            // Its events under a name it only had on the way to this one go with that name.
+            if !only_this {
+                fx.push(Effect::MoveContainer {
+                    container: id.to_owned(),
+                    from: slot_id,
+                    to: target,
+                });
+            }
             if only_this {
                 if let Some(slot) = self.slots.remove(&slot_id) {
                     self.by_key.remove(&slot.key);
@@ -1710,12 +1729,7 @@ impl State {
                     slot.last_exit = Some(code);
                 }
             }
-            let health = inspect
-                .state
-                .health
-                .as_ref()
-                .map(|h| h.status.clone())
-                .filter(|h| !h.is_empty());
+            let health = running_health(&inspect);
             if health != known.health && !looping {
                 match health.as_deref() {
                     Some("unhealthy") => {
