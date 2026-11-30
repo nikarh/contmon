@@ -1,0 +1,60 @@
+# The containers the scenarios watch.
+name: site
+
+services:
+  init:
+    image: alpine:3
+    container_name: init
+    network_mode: none
+    command: ["sh", "-c", "echo initialised"]
+  web:
+    image: e2e/app:latest
+    container_name: web
+    command: ["sleep", "100000"]
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 32m
+    restart: unless-stopped
+    environment:
+      GREETING: ${GREETING:-hello}
+    healthcheck:
+      test: ["CMD", "true"]
+      interval: 2s
+      timeout: 2s
+      start_period: 1s
+    depends_on:
+      init:
+        condition: service_completed_successfully
+  flaky:
+    image: alpine:3
+    container_name: flaky
+    command: ["sh", "-c", "touch /tmp/ok; exec sleep 100000"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/ok"]
+      interval: 2s
+      timeout: 2s
+      retries: 2
+  crasher:
+    image: alpine:3
+    container_name: crasher
+    command: ["sh", "-c", "sleep 2; [ \"$$CRASH\" = 1 ] && exit 3; exec sleep 100000"]
+    environment:
+      CRASH: ${CRASH:-1}
+    restart: unless-stopped
+  oomer:
+    image: alpine:3
+    container_name: oomer
+    command: ["sh", "-c", "sleep 2; tail /dev/zero"]
+    mem_limit: 16m
+    memswap_limit: 16m
+    restart: "no"
+    labels:
+      contmon.role: service
+  updated:
+    image: localhost:5000/e2e/svc:latest
+    container_name: updated
+    command: ["sleep", "100000"]
+    restart: unless-stopped

@@ -1,0 +1,7 @@
+# Short periods, so that loops start and end within the scenarios.
+[health]
+loop_restarts = 3
+loop_window = "2m"
+loop_heal = "20s"
+starting_grace = "30s"
+archive_after = "1h"

@@ -3,6 +3,9 @@
 node = "26.13.1"
 git-cliff = "2.14.2"
 cargo-deny = "0.22.2"
+# Static (musl) builds, the bundled SQLite included: the end-to-end VM runs them.
+zig = "0.17.1"
+"github:rust-cross/cargo-zigbuild" = "0.24.1"
 
 [env]
 CONTMON_DEV_DIR = "{{config_root}}/dev"
@@ -77,7 +80,7 @@ run = "e2e/run.sh"
 
 [tasks.screenshots]
 description = "Screenshots of the UI at phone and desktop sizes, from the e2e VM (KEEP_VM=1 mise run e2e first)"
-run = "node e2e/screenshots.mjs"
+run = ["npm --prefix e2e ci --no-audit --no-fund", "node e2e/screenshots.mjs"]
 
 [tasks."db:prepare"]
 description = "Refresh .sqlx/ after changing a query or migration"

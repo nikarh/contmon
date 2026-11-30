@@ -1,0 +1,70 @@
+# contmon behind a socket proxy that allows only what it reads, both hardened: as it is meant to run.
+name: monitoring
+
+x-hardened: &hardened
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+volumes:
+  proxy-run:
+  contmon-data:
+
+services:
+  init-proxy:
+    image: alpine:3
+    network_mode: none
+    volumes:
+      - proxy-run:/run/proxy
+    command: sh -c 'chown 65534:${DOCKER_GID} /run/proxy && chmod 750 /run/proxy'
+  socket-proxy:
+    image: ghcr.io/wollomatic/socket-proxy:1.13.2
+    container_name: socket-proxy
+    <<: *hardened
+    restart: unless-stopped
+    user: "65534:${DOCKER_GID}"
+    network_mode: none
+    environment:
+      SP_SOCKETPATH: /var/run/docker.sock
+      SP_PROXYSOCKETENDPOINT: /run/proxy/docker.sock
+      SP_PROXYSOCKETENDPOINTFILEMODE: "0660"
+      SP_ALLOWHEALTHCHECK: "true"
+      SP_LOGLEVEL: INFO
+      SP_ALLOW_GET: '(/v1\.[0-9]+)?(/_ping|/version|/info|/events|/containers/json|/containers/[a-zA-Z0-9][a-zA-Z0-9_.-]*/json|/images/.+/json)'
+      SP_ALLOW_HEAD: '(/v1\.[0-9]+)?/_ping'
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - proxy-run:/run/proxy
+    healthcheck:
+      test: ["CMD", "/healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 2
+    depends_on:
+      init-proxy:
+        condition: service_completed_successfully
+  contmon:
+    image: contmon:e2e
+    container_name: contmon
+    <<: *hardened
+    restart: unless-stopped
+    user: "65534:65534"
+    environment:
+      CONTMON_DOCKER_HOST: unix:///run/proxy/docker.sock
+      CONTMON_CONFIG: /etc/contmon.toml
+      RUST_LOG: contmon=debug,info
+    volumes:
+      - proxy-run:/run/proxy
+      - contmon-data:/data
+      - ./contmon.toml:/etc/contmon.toml:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    depends_on:
+      socket-proxy:
+        condition: service_healthy

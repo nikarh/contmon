@@ -65,3 +65,12 @@ debug = false
 [profile.release]
 strip = true
 panic = "abort"
+
+# The end-to-end tests: release settings, contmon itself unoptimised (it compiles in half the time), the
+# dependencies optimised.
+[profile.e2e]
+inherits = "release"
+opt-level = 0
+
+[profile.e2e.package."*"]
+opt-level = 3
