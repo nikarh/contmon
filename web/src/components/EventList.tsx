@@ -1,7 +1,7 @@
 import { Button, Loader, Text } from '@mantine/core'
 import { IconChevronDown, IconInbox } from '@tabler/icons-react'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import type { Change, Event, ImageRef } from '../api/generated/model'
 import { useEvents, type EventFilter } from '../api/hooks'
@@ -133,6 +133,28 @@ export function EventItem({
   )
 }
 
+/** How far down the page an element starts, kept current: what is above it (a container's summary, its timeline)
+ * loads after it and pushes it down. Its offset from its positioned parent would be off by everything above that. */
+function usePageOffset(): [(element: HTMLDivElement | null) => void, number] {
+  const [element, setElement] = useState<HTMLDivElement | null>(null)
+  const [top, setTop] = useState(0)
+  useEffect(() => {
+    if (element === null) return undefined
+    const measure = () => {
+      setTop(Math.round(element.getBoundingClientRect().top + window.scrollY))
+    }
+    // Fires once at the start too. The page's height changes with whatever above grows or shrinks.
+    const observer = new ResizeObserver(measure)
+    observer.observe(document.body)
+    window.addEventListener('resize', measure)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [element])
+  return [setElement, top]
+}
+
 /** Events, newest first, loaded as the page scrolls; the page itself scrolls (a phone's toolbar hides). With a
  * `limit`, only the latest few. */
 export function EventList({
@@ -147,11 +169,7 @@ export function EventList({
   const query = useEvents(filter)
   const now = useNow(30_000)
   const events = query.data?.pages.flatMap((p) => p.events) ?? []
-  const list = useRef<HTMLDivElement>(null)
-  const [offset, setOffset] = useState(0)
-  useLayoutEffect(() => {
-    setOffset(list.current?.offsetTop ?? 0)
-  }, [])
+  const [list, offset] = usePageOffset()
   const virtualizer = useWindowVirtualizer({
     count: events.length,
     estimateSize: () => 64,

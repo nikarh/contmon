@@ -131,11 +131,14 @@
   padding: 12px 14px 14px;
 }
 
+/* The range switch goes under the title when both don't fit (larger fonts, narrow phones). */
 .timelineHead {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
   margin-bottom: 10px;
+  white-space: nowrap;
 }
 
 .availability {
@@ -145,6 +148,7 @@
 }
 
 .timelineHead > :last-child {
+  flex: none;
   margin-left: auto;
 }
 

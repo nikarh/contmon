@@ -2,12 +2,19 @@
   padding: 14px 14px 16px;
 }
 
+/* The range switch goes under the title when both don't fit (larger fonts, narrow phones). */
 .head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   margin-bottom: 8px;
+}
+
+.head > :last-child {
+  flex: none;
+  margin-left: auto;
 }
 
 .legend {
