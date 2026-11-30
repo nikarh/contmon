@@ -46,6 +46,8 @@ filter_unconventional = true
 split_commits         = false
 # Only the subject line.
 commit_parsers = [
+  # A feature removed again before anyone else used it.
+  { sha = "7526084d7b20046854c070902ba2bb5fbf3b48e9", skip = true },
   { message = "^(test|chore|ci|build|style|refactor)", skip = true },
   { message = "^Release v", skip = true },
   { message = "^docs", group = "<!-- 3 -->Documentation" },

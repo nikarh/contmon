@@ -85,7 +85,7 @@ labels. contmon stores only a hash of the environment values a container sets, s
 
 | Label | |
 | --- | --- |
-| `contmon.role=oneshot` or `contmon.role=service` | Sets whether the container is a one-shot or a service, when contmon guesses wrong. `healthmon.role=task` is read as `oneshot`. |
+| `contmon.role=oneshot` or `contmon.role=service` | Sets whether the container is a one-shot or a service, when contmon guesses wrong. |
 | `contmon.ignore=true` | contmon doesn't track the container. |
 
 ## Configuration

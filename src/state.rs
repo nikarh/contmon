@@ -280,10 +280,6 @@ impl ImageRef {
 /// A Docker container of a tracked container.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "what is known of a container, each a yes or no"
-)]
 pub struct Instance {
     pub id: String,
     pub slot: i64,
@@ -310,10 +306,6 @@ pub struct Instance {
     /// A kill sent to it: when and which signal, until it dies.
     #[serde(skip)]
     pub kill: Option<(i64, String)>,
-    /// Made up from another tool's history (see [`crate::import`]): the first comparison with Docker takes what
-    /// Docker says as it is.
-    #[serde(default)]
-    pub imported: bool,
     /// The finish of an exit a comparison with Docker found and reported, so that its die event, handled after
     /// the comparison, doesn't report it again.
     #[serde(default)]
@@ -327,9 +319,6 @@ pub struct Last {
     pub id: String,
     pub image: ImageRef,
     pub snapshot: Snapshot,
-    /// Made up from another tool's history: its configuration isn't the real one to compare with.
-    #[serde(default)]
-    pub imported: bool,
 }
 
 /// A container as one knows it: its name, through any number of Docker containers.
@@ -532,8 +521,6 @@ pub struct State {
     pub completions: HashSet<String>,
     /// Containers removed since storage last took them (see [`Effect::SaveContainer`]).
     pub removed: Vec<Instance>,
-    /// Replaying another tool's history: the containers are marked imported.
-    pub importing: bool,
 }
 
 /// A container's health, while it runs: a stopped one keeps the last result of its check.
@@ -816,7 +803,6 @@ impl State {
             snapshot,
             role,
             kill: None,
-            imported: self.importing,
             exit_reported: None,
         };
         let id = instance.id.clone();
@@ -868,7 +854,6 @@ impl State {
             id: id.clone(),
             image: instance.image.clone(),
             snapshot: instance.snapshot.clone(),
-            imported: instance.imported,
         });
         let ts = at;
         match previous {
@@ -885,11 +870,11 @@ impl State {
                 );
             }
             Some(previous) => {
-                // An image that isn't known (imported history) is no update.
+                // An image that isn't known is no update.
                 let image_changed = previous.image.id != instance.image.id
                     && !previous.image.id.is_empty()
                     && !instance.image.id.is_empty();
-                let changes = if previous.imported || previous.snapshot == Snapshot::default() {
+                let changes = if previous.snapshot == Snapshot::default() {
                     Vec::new()
                 } else {
                     instance.snapshot.diff(&previous.snapshot)
@@ -1771,46 +1756,6 @@ impl State {
         }
     }
 
-    /// An imported container, as Docker has it: its configuration, image and counters, without news.
-    fn adopt_imported(
-        &mut self,
-        inspect: &Inspect,
-        image: Option<ImageInfo>,
-        now: i64,
-        fx: &mut Vec<Effect>,
-    ) {
-        self.remember_image(image, fx);
-        self.update(inspect, fx);
-        let identity = identity::identify(&inspect.config.labels, inspect.name());
-        let role = self.role_of(inspect, &identity.key);
-        let image_info = self.images.get(&inspect.image);
-        let snapshot = Snapshot::new(inspect, image_info.map(|i| &i.defaults));
-        let image = ImageRef::new(&inspect.config.image, &inspect.image, image_info);
-        let Some(c) = self.containers.get_mut(&inspect.id) else {
-            return;
-        };
-        c.imported = false;
-        c.role = role;
-        c.restart_count = inspect.restart_count;
-        c.audit = audit(&snapshot, role);
-        c.snapshot = snapshot.clone();
-        c.image = image.clone();
-        let slot_id = c.slot;
-        if let Some(slot) = self.slots.get_mut(&slot_id) {
-            slot.role = role;
-            if let Some(last) = &mut slot.last
-                && last.id == inspect.id
-            {
-                last.snapshot = snapshot;
-                last.image = image;
-                last.imported = false;
-            }
-        }
-        fx.push(Effect::SaveContainer(inspect.id.clone()));
-        fx.push(Effect::SaveSlot(slot_id));
-        self.refresh(slot_id, now, fx);
-    }
-
     /// Compares every container there is with what is known: what differs happened unobserved.
     #[expect(
         clippy::too_many_lines,
@@ -1828,10 +1773,6 @@ impl State {
                 continue;
             };
             let slot_id = known.slot;
-            if known.imported {
-                self.adopt_imported(&inspect, image, now, fx);
-                continue;
-            }
             let looping = self
                 .slots
                 .get(&slot_id)

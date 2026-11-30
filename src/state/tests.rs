@@ -1125,63 +1125,6 @@ fn image_references() {
     assert_eq!(local.pin, "sha256:id");
 }
 
-/// Containers made up from another tool's history: the first sync takes them as Docker has them, quietly, and a
-/// replacement isn't compared with their made-up configuration.
-#[test]
-fn imported_containers() {
-    let mut h = Host::new();
-    h.state.importing = true;
-    h.create(
-        "c1",
-        "app",
-        Some("site"),
-        "app",
-        "sha256:img1",
-        "unless-stopped",
-    );
-    h.create(
-        "c2",
-        "db",
-        Some("site"),
-        "db",
-        "sha256:img1",
-        "unless-stopped",
-    );
-    h.start("c1");
-    h.start("c2");
-    h.state.importing = false;
-    h.take();
-    assert!(h.state.containers["c1"].imported);
-
-    // Docker has them otherwise: another memory limit, restarts the history didn't count.
-    h.with("c1", |i| {
-        i.host_config.memory = 64 * 1024 * 1024;
-        i.restart_count = 7;
-    });
-    // c2 was replaced after the history ends, by a container with another configuration.
-    h.docker.remove("c2");
-    let mut c3 = h.docker["c1"].clone();
-    c3.id = "c3".into();
-    c3.name = "/db".into();
-    c3.image = "sha256:img2".into();
-    c3.config.labels = labels(Some("site"), "db");
-    c3.config.env.push("NEW=1".into());
-    h.docker.insert("c3".into(), c3);
-    let all = h.docker.values().map(|i| (i.clone(), None)).collect();
-    h.observe(Observation::Sync(all));
-    let events = h.take_events();
-    let kinds: Vec<(&str, Kind)> = events
-        .iter()
-        .map(|e| (h.state.slots[&e.slot].name.as_str(), e.kind))
-        .collect();
-    assert_eq!(kinds, [("db", Kind::ImageUpdated)], "{events:?}");
-    let c1 = &h.state.containers["c1"];
-    assert!(!c1.imported);
-    assert_eq!(c1.restart_count, 7);
-    assert_eq!(c1.snapshot.memory, 64 * 1024 * 1024);
-    assert!(h.slot(APP).restarts.is_empty());
-}
-
 /// Processes of one container killed for memory again and again (a browser's tabs): an event an hour, counting.
 #[test]
 fn repeated_oom_kills_fold() {

@@ -23,8 +23,6 @@ const DEPENDS_ON: &str = "com.docker.compose.depends_on";
 pub const ROLE_LABEL: &str = "contmon.role";
 /// `contmon.ignore=true`: not tracked at all.
 pub const IGNORE_LABEL: &str = "contmon.ignore";
-/// What healthmon, contmon's predecessor, read: `healthmon.role=task` is a one-shot.
-const LEGACY_ROLE_LABEL: &str = "healthmon.role";
 
 /// Services run all the time; one-shots run to completion (migrations, setup jobs) and are fine once they exited
 /// successfully.
@@ -87,13 +85,6 @@ pub fn role(labels: &BTreeMap<String, String>, restart_policy: &str) -> Role {
         return match role.as_str() {
             "oneshot" | "one-shot" | "task" | "job" => Role::Oneshot,
             _ => Role::Service,
-        };
-    }
-    if let Some(role) = labels.get(LEGACY_ROLE_LABEL) {
-        return if role == "task" {
-            Role::Oneshot
-        } else {
-            Role::Service
         };
     }
     if labels
@@ -166,10 +157,6 @@ mod tests {
         assert_eq!(
             role(&labels(&[(ROLE_LABEL, "service")]), "no"),
             Role::Service
-        );
-        assert_eq!(
-            role(&labels(&[(LEGACY_ROLE_LABEL, "task")]), "always"),
-            Role::Oneshot
         );
     }
 

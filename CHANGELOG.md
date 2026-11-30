@@ -9,7 +9,6 @@ All notable changes to this project are documented in this file. The format is b
 
 - Follow Docker and keep the history of every container by @nikarh
 - **web:** Status, containers, events and a page per container by @nikarh
-- Import healthmon's history by @nikarh
 
 ### Fixes
 
