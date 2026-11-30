@@ -962,6 +962,47 @@ fn sync_finds_what_happened_unobserved() {
 }
 
 #[test]
+fn status_kept_across_a_time_not_watched() {
+    let mut h = Host::new();
+    for (id, service) in [("c1", "app"), ("c2", "worker")] {
+        h.create(id, service, Some("site"), service, "sha256:img1", "always");
+        h.start(id);
+    }
+    let started = h.now;
+    h.wait(DAY);
+    // contmon stops for ten minutes; meanwhile the worker crashes and Docker restarts it.
+    let gap = h.now;
+    h.effects.extend(h.state.unknown_since(gap));
+    assert_eq!(h.slot(APP).status, Status::Unknown);
+    h.wait(5 * MINUTE);
+    let restarted = iso(h.now);
+    h.with("c2", |i| {
+        i.restart_count = 1;
+        i.state.started_at = restarted;
+    });
+    h.wait(5 * MINUTE);
+    let all = h
+        .docker
+        .values()
+        .map(|i| (i.clone(), Some(Host::image(&i.image, "1"))))
+        .collect();
+    h.observe(Observation::Sync(all));
+    // The app has been running since it started, as before; the time not watched stays on the timeline.
+    assert_eq!(h.slot(APP).status, Status::Running);
+    assert_eq!(h.slot(APP).status_since, started);
+    assert!(
+        h.effects
+            .iter()
+            .any(|e| matches!(e, Effect::Span { status: Status::Running, at, .. } if *at == h.now))
+    );
+    // The worker since it was found again: when it restarted isn't known to more than that.
+    let worker = h.slot("compose:site/worker");
+    assert_eq!(worker.status, Status::Running);
+    assert_eq!(worker.status_since, h.now);
+    assert_eq!(worker.before_unknown, None);
+}
+
+#[test]
 fn update_available() {
     let mut h = Host::new();
     h.create(

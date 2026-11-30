@@ -367,6 +367,10 @@ pub struct Slot {
     /// Saved before it was known: not.
     #[serde(default)]
     pub ephemeral: bool,
+    /// Its status before contmon stopped knowing (contmon stopped, or lost Docker), and since when: found again in
+    /// the same status, with a container started before that, it has been in it all along.
+    #[serde(default)]
+    pub before_unknown: Option<(Status, i64)>,
 }
 
 impl Slot {
@@ -631,6 +635,7 @@ impl State {
             if slot.status == Status::Unknown || slot.archived(at, &self.settings) {
                 continue;
             }
+            slot.before_unknown = Some((slot.status, slot.status_since));
             slot.status = Status::Unknown;
             slot.status_since = at;
             fx.push(Effect::Span {
@@ -727,6 +732,7 @@ impl State {
                 update_available: None,
                 instances: 0,
                 ephemeral: true,
+                before_unknown: None,
             },
         );
         fx.push(Effect::SaveSlot(id));
@@ -996,11 +1002,23 @@ impl State {
                 }
             },
         };
+        // Back from not knowing: in the status it was in, with the container it had then (started before contmon
+        // stopped knowing), it has been in it since before.
+        let unknown_since = (slot.status == Status::Unknown).then_some(slot.status_since);
+        let resumed = match (slot.before_unknown, unknown_since) {
+            (Some((before, since)), Some(gap)) if before == status => slot
+                .primary(&self.containers)
+                .and_then(|c| c.started_at)
+                .is_some_and(|started| started <= gap)
+                .then_some(since),
+            _ => None,
+        };
         if let Some(slot) = self.slots.get_mut(&slot_id)
             && slot.status != status
         {
             slot.status = status;
-            slot.status_since = at;
+            slot.status_since = resumed.unwrap_or(at);
+            slot.before_unknown = None;
             fx.push(Effect::Span {
                 slot: slot_id,
                 status,
