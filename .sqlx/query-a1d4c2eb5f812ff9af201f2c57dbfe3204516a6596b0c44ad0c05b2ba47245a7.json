@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE events SET slot_id = ? WHERE container = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "a1d4c2eb5f812ff9af201f2c57dbfe3204516a6596b0c44ad0c05b2ba47245a7"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM containers WHERE removed IS NOT NULL AND removed < ?1 AND created < (\n                 SELECT MAX(c.created) FROM containers c WHERE c.slot_id = containers.slot_id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "0d0f7547fe67e84ea123f1aa9b6a25158aa94a45cbb12cee2223b08e2dd4e36e"
+}

@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT s.slot_id, s.start, s.status FROM spans s\n             WHERE s.start < ?2 AND (s.start >= ?1 OR s.start = (\n                 SELECT MAX(p.start) FROM spans p WHERE p.slot_id = s.slot_id AND p.start < ?1))\n             ORDER BY s.slot_id, s.start",
+  "describe": {
+    "columns": [
+      {
+        "name": "slot_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "spans",
+            "name": "slot_id"
+          }
+        }
+      },
+      {
+        "name": "start",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "spans",
+            "name": "start"
+          }
+        }
+      },
+      {
+        "name": "status",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "spans",
+            "name": "status"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f7794b544947e219a7c3b81f0ebbae1e48e3e8ea9b81ca957cf7bc34572424e6"
+}

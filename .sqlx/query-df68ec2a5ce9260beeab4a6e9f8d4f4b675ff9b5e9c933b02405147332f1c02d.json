@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO images (id, data) VALUES (?, ?)\n                         ON CONFLICT (id) DO UPDATE SET data = excluded.data",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "df68ec2a5ce9260beeab4a6e9f8d4f4b675ff9b5e9c933b02405147332f1c02d"
+}

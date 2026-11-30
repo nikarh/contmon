@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM spans WHERE start < ?1 AND start < (\n                 SELECT MAX(p.start) FROM spans p WHERE p.slot_id = spans.slot_id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "904a1758dd78413b16905250fda49fd98e2f69f15e284e8b955148e9278fd8f1"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO slots (id, key, data) VALUES (?, ?, ?)\n                         ON CONFLICT (id) DO UPDATE SET key = excluded.key, data = excluded.data",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "69667e19cc732e42ec4424a8c1f2caa74de8d5e7f994cde4f76a003e0d81a9c1"
+}

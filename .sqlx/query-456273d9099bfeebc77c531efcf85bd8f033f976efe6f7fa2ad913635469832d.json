@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO containers (id, slot_id, created, removed, data) VALUES (?, ?, ?, ?, ?)\n                         ON CONFLICT (id) DO UPDATE SET slot_id = excluded.slot_id, created = excluded.created,\n                             removed = excluded.removed, data = excluded.data",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "456273d9099bfeebc77c531efcf85bd8f033f976efe6f7fa2ad913635469832d"
+}

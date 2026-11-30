@@ -1,0 +1,831 @@
+//! Sequences of what Docker reports, as Docker reports them, and what they amount to.
+
+use std::collections::BTreeMap;
+
+use super::*;
+use crate::model::{Actor, Health as DockerHealth, HealthLog};
+
+const T0: i64 = 1_800_000_000_000;
+
+fn iso(ms: i64) -> String {
+    // Minutes and seconds are enough for the tests: offsets from T0, rendered back by the parser's inverse.
+    let secs = ms / 1000;
+    let millis = ms % 1000;
+    let days = secs / 86_400;
+    let rem = secs % 86_400;
+    // 2027-01-15 is day 20833 since the epoch; T0 is within it.
+    let (y, m, d) = civil(days);
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{millis:03}Z",
+        rem / 3600,
+        (rem % 3600) / 60,
+        rem % 60
+    )
+}
+
+fn civil(days: i64) -> (i64, i64, i64) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+#[test]
+fn iso_round_trips() {
+    assert_eq!(parse_rfc3339(&iso(T0 + 1234)), Some(T0 + 1234));
+}
+
+/// A Docker host as far as the tests need one: containers, and the events their changes cause.
+struct Host {
+    state: State,
+    now: i64,
+    docker: BTreeMap<String, Inspect>,
+    events: Vec<NewEvent>,
+    effects: Vec<Effect>,
+}
+
+fn labels(project: Option<&str>, service: &str) -> BTreeMap<String, String> {
+    let mut labels = BTreeMap::new();
+    if let Some(project) = project {
+        labels.insert(identity::PROJECT.into(), project.into());
+        labels.insert(identity::SERVICE.into(), service.into());
+        labels.insert("com.docker.compose.container-number".into(), "1".into());
+    }
+    labels
+}
+
+impl Host {
+    fn new() -> Self {
+        Self {
+            state: State::new(Settings::default()),
+            now: T0,
+            docker: BTreeMap::new(),
+            events: Vec::new(),
+            effects: Vec::new(),
+        }
+    }
+
+    fn wait(&mut self, ms: i64) {
+        self.now += ms;
+    }
+
+    fn image(id: &str, version: &str) -> ImageInfo {
+        ImageInfo {
+            id: id.into(),
+            tags: vec!["example/app:latest".into()],
+            digests: vec![format!("example/app@sha256:{id}digest")],
+            version: Some(version.into()),
+            ..ImageInfo::default()
+        }
+    }
+
+    fn observe(&mut self, observation: Observation) {
+        let fx = self.state.apply(observation, self.now);
+        for effect in &fx {
+            if let Effect::Event(event) = effect {
+                self.events.push(event.clone());
+            }
+        }
+        self.effects.extend(fx);
+    }
+
+    fn send(&mut self, id: &str, action: &str, attributes: &[(&str, &str)]) {
+        let inspect = self.docker.get(id).cloned();
+        let mut attrs: BTreeMap<String, String> =
+            inspect.as_ref().map_or_default(|i| i.config.labels.clone());
+        if let Some(i) = &inspect {
+            attrs.insert("name".into(), i.name().into());
+        }
+        for (k, v) in attributes {
+            attrs.insert((*k).into(), (*v).into());
+        }
+        let image = inspect.as_ref().map(|i| Self::image(&i.image, "1"));
+        let event = DockerEvent {
+            kind: "container".into(),
+            action: action.into(),
+            actor: Actor {
+                id: id.into(),
+                attributes: attrs,
+            },
+            time_nano: self.now * 1_000_000,
+        };
+        self.observe(Observation::Event(event, Observed { inspect, image }));
+    }
+
+    fn create(
+        &mut self,
+        id: &str,
+        name: &str,
+        project: Option<&str>,
+        service: &str,
+        image: &str,
+        restart: &str,
+    ) {
+        let mut inspect = crate::model::tests::inspect();
+        inspect.id = id.into();
+        inspect.name = format!("/{name}");
+        inspect.created = iso(self.now);
+        inspect.image = image.into();
+        inspect.config.image = "example/app:latest".into();
+        inspect.config.labels = labels(project, service);
+        inspect.host_config.restart_policy.name = restart.into();
+        inspect.state = crate::model::State {
+            status: "created".into(),
+            started_at: "0001-01-01T00:00:00Z".into(),
+            finished_at: "0001-01-01T00:00:00Z".into(),
+            ..Default::default()
+        };
+        self.docker.insert(id.into(), inspect);
+        self.send(id, "create", &[]);
+    }
+
+    fn with(&mut self, id: &str, f: impl FnOnce(&mut Inspect)) {
+        if let Some(i) = self.docker.get_mut(id) {
+            f(i);
+        }
+    }
+
+    fn start(&mut self, id: &str) {
+        let now = iso(self.now);
+        self.with(id, |i| {
+            i.state.status = "running".into();
+            i.state.running = true;
+            i.state.started_at = now;
+        });
+        self.send(id, "start", &[]);
+    }
+
+    fn die(&mut self, id: &str, code: i64, restarting: bool) {
+        let now = iso(self.now);
+        self.with(id, |i| {
+            i.state.status = if restarting { "restarting" } else { "exited" }.into();
+            i.state.running = false;
+            i.state.exit_code = code;
+            i.state.finished_at = now;
+        });
+        self.send(id, "die", &[("exitCode", &code.to_string())]);
+    }
+
+    /// A crash the restart policy restarts from.
+    fn crash(&mut self, id: &str, code: i64) {
+        self.die(id, code, true);
+        self.wait(1000);
+        self.with(id, |i| i.restart_count += 1);
+        self.start(id);
+    }
+
+    fn stop(&mut self, id: &str) {
+        self.send(id, "kill", &[("signal", "15")]);
+        self.die(id, 143, false);
+        self.send(id, "stop", &[]);
+    }
+
+    fn destroy(&mut self, id: &str) {
+        self.docker.remove(id);
+        self.send(id, "destroy", &[]);
+    }
+
+    fn rename(&mut self, id: &str, to: &str) {
+        let old = self.docker.get(id).map_or_default(|i| i.name.clone());
+        self.with(id, |i| i.name = format!("/{to}"));
+        self.send(id, "rename", &[("oldName", &old)]);
+    }
+
+    fn health(&mut self, id: &str, status: &str) {
+        self.with(id, |i| {
+            i.state.health = Some(DockerHealth {
+                status: status.into(),
+                failing_streak: 0,
+                log: vec![HealthLog {
+                    exit_code: i64::from(status == "unhealthy"),
+                    output: if status == "unhealthy" {
+                        "connection refused".into()
+                    } else {
+                        "ok".into()
+                    },
+                    ..Default::default()
+                }],
+            });
+        });
+        self.send(id, &format!("health_status: {status}"), &[]);
+    }
+
+    fn tick(&mut self) {
+        self.observe(Observation::Tick);
+    }
+
+    fn slot(&self, key: &str) -> &Slot {
+        let id = self.state.by_key[key];
+        &self.state.slots[&id]
+    }
+
+    /// The kinds of events since the last call.
+    fn take(&mut self) -> Vec<(Kind, Severity)> {
+        self.effects.clear();
+        self.events
+            .drain(..)
+            .map(|e| (e.kind, e.severity))
+            .collect()
+    }
+
+    fn take_events(&mut self) -> Vec<NewEvent> {
+        self.effects.clear();
+        std::mem::take(&mut self.events)
+    }
+}
+
+const APP: &str = "compose:site/app";
+
+#[test]
+fn first_start() {
+    let mut h = Host::new();
+    h.create(
+        "c1",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("c1");
+    assert_eq!(
+        h.take(),
+        [
+            (Kind::Created, Severity::Info),
+            (Kind::Started, Severity::Info)
+        ]
+    );
+    assert_eq!(h.slot(APP).status, Status::Running);
+    assert_eq!(h.slot(APP).name, "app");
+    assert_eq!(h.slot(APP).role, Role::Service);
+}
+
+/// Compose: the new container under `<old id>_<name>`, the old one stopped and removed, the new one renamed and
+/// started.
+#[test]
+fn compose_recreation_with_a_new_image() {
+    let mut h = Host::new();
+    h.create(
+        "old000000000aaaa",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("old000000000aaaa");
+    h.take();
+    h.wait(60_000);
+    h.create(
+        "new0000000000bbb",
+        "old000000000_app",
+        Some("site"),
+        "app",
+        "sha256:img2",
+        "unless-stopped",
+    );
+    h.stop("old000000000aaaa");
+    h.destroy("old000000000aaaa");
+    h.rename("new0000000000bbb", "app");
+    h.start("new0000000000bbb");
+    let events = h.take_events();
+    let kinds: Vec<Kind> = events.iter().map(|e| e.kind).collect();
+    assert_eq!(kinds, [Kind::ImageUpdated, Kind::Exited, Kind::Started]);
+    let update = &events[0];
+    assert_eq!(update.data["old"]["id"], "sha256:img1");
+    assert_eq!(
+        update.data["old"]["pin"],
+        "example/app@sha256:sha256:img1digest"
+    );
+    assert_eq!(update.data["new"]["id"], "sha256:img2");
+    // The old container's stop is a stop, not a crash.
+    assert_eq!(events[1].severity, Severity::Info);
+    assert!(
+        events[1].message.starts_with("Stopped for its replacement"),
+        "{}",
+        events[1].message
+    );
+    let slot = h.slot(APP);
+    assert_eq!(slot.status, Status::Running);
+    assert_eq!(slot.name, "app");
+    assert_eq!(slot.containers, ["new0000000000bbb"]);
+    // Nothing reported as removed: a container replaced it.
+    h.wait(5 * MINUTE);
+    h.tick();
+    assert_eq!(h.take(), []);
+}
+
+/// An image updater: the old container stopped and removed first, the new one created under a random name, renamed
+/// and started.
+#[test]
+fn updater_recreation() {
+    let mut h = Host::new();
+    h.create(
+        "c1",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("c1");
+    h.take();
+    h.wait(DAY);
+    h.stop("c1");
+    h.destroy("c1");
+    h.wait(1000);
+    h.create(
+        "c2",
+        "vibrant_lovelace",
+        Some("site"),
+        "app",
+        "sha256:img2",
+        "unless-stopped",
+    );
+    h.rename("c2", "app");
+    h.start("c2");
+    h.wait(5 * MINUTE);
+    h.tick();
+    let kinds: Vec<Kind> = h.take().into_iter().map(|(k, _)| k).collect();
+    assert_eq!(kinds, [Kind::Exited, Kind::ImageUpdated, Kind::Started]);
+    assert_eq!(h.slot(APP).name, "app");
+    assert_eq!(h.state.slots.len(), 1);
+}
+
+/// A container that isn't part of a Compose project is its name: a replacement created under a random name and
+/// renamed belongs to the name it ends up with, and the random name leaves nothing behind.
+#[test]
+fn plain_container_recreated_under_a_random_name() {
+    let mut h = Host::new();
+    h.create("c1", "db", None, "", "sha256:img1", "always");
+    h.start("c1");
+    h.take();
+    h.stop("c1");
+    h.destroy("c1");
+    h.create("c2", "zealous_turing", None, "", "sha256:img2", "always");
+    h.rename("c2", "db");
+    h.start("c2");
+    let kinds: Vec<Kind> = h.take().into_iter().map(|(k, _)| k).collect();
+    assert_eq!(
+        kinds,
+        [
+            Kind::Exited,
+            Kind::Created,
+            Kind::ImageUpdated,
+            Kind::Started
+        ]
+    );
+    assert_eq!(h.state.slots.len(), 1, "{:?}", h.state.by_key);
+    let slot = h.slot("name:db");
+    assert_eq!(slot.containers, ["c2"]);
+    assert_eq!(slot.status, Status::Running);
+}
+
+#[test]
+fn configuration_change_on_recreation() {
+    let mut h = Host::new();
+    h.create(
+        "c1",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("c1");
+    h.take();
+    // Created with another restart policy and environment.
+    let mut inspect = h.docker["c1"].clone();
+    inspect.id = "c2".into();
+    inspect.name = "/c1aaaaaaaaaa_app".into();
+    inspect.host_config.restart_policy.name = "always".into();
+    inspect.config.env.push("LOG_LEVEL=debug".into());
+    inspect.state.status = "created".into();
+    h.docker.insert("c2".into(), inspect);
+    h.send("c2", "create", &[]);
+    let events = h.take_events();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].kind, Kind::ConfigChanged);
+    let paths: Vec<&str> = events[0].data["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(paths, ["env.LOG_LEVEL", "restart"]);
+}
+
+#[test]
+fn recreation_without_changes() {
+    let mut h = Host::new();
+    h.create(
+        "c1",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("c1");
+    h.take();
+    h.stop("c1");
+    h.destroy("c1");
+    h.create(
+        "c2",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("c2");
+    let kinds: Vec<Kind> = h.take().into_iter().map(|(k, _)| k).collect();
+    assert_eq!(kinds, [Kind::Exited, Kind::Recreated, Kind::Started]);
+}
+
+#[test]
+fn restart_loop_and_recovery() {
+    let mut h = Host::new();
+    h.create(
+        "c1",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("c1");
+    h.take();
+    h.wait(MINUTE);
+    h.crash("c1", 1);
+    assert_eq!(
+        h.take(),
+        [
+            (Kind::Exited, Severity::Critical),
+            (Kind::Restarted, Severity::Warning)
+        ]
+    );
+    h.wait(MINUTE);
+    h.crash("c1", 1);
+    h.wait(MINUTE);
+    h.crash("c1", 1);
+    let kinds: Vec<Kind> = h.take().into_iter().map(|(k, _)| k).collect();
+    assert_eq!(
+        kinds,
+        [
+            Kind::Exited,
+            Kind::Restarted,
+            Kind::Exited,
+            Kind::Restarted,
+            Kind::LoopStarted
+        ]
+    );
+    assert_eq!(h.slot(APP).status, Status::Looping);
+    // While it loops, each crash isn't news of its own.
+    for _ in 0..20 {
+        h.wait(10_000);
+        h.crash("c1", 1);
+    }
+    assert_eq!(h.take(), []);
+    assert_eq!(h.slot(APP).loop_restarts, 23);
+    // Still looping a minute after the last restart.
+    h.wait(MINUTE);
+    h.tick();
+    assert_eq!(h.take(), []);
+    // Ten minutes without a restart: over.
+    h.wait(10 * MINUTE);
+    h.tick();
+    let events = h.take_events();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].kind, Kind::LoopEnded);
+    assert_eq!(events[0].severity, Severity::Good);
+    assert_eq!(h.slot(APP).status, Status::Running);
+    assert_eq!(h.slot(APP).restarts.len(), 23);
+    h.wait(DAY);
+    h.tick();
+    assert!(h.slot(APP).restarts.is_empty());
+}
+
+/// A loop goes on through a recreation: the new container crashing too is the same loop.
+#[test]
+fn restart_loop_survives_recreation() {
+    let mut h = Host::new();
+    h.create(
+        "c1",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("c1");
+    for _ in 0..3 {
+        h.wait(10_000);
+        h.crash("c1", 1);
+    }
+    assert_eq!(h.slot(APP).status, Status::Looping);
+    h.stop("c1");
+    h.destroy("c1");
+    h.create(
+        "c2",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img2",
+        "unless-stopped",
+    );
+    h.start("c2");
+    h.take();
+    assert_eq!(h.slot(APP).status, Status::Looping);
+    h.wait(10_000);
+    h.crash("c2", 1);
+    assert_eq!(h.take(), []);
+    assert_eq!(h.slot(APP).loop_restarts, 4);
+}
+
+#[test]
+fn oom_kill() {
+    let mut h = Host::new();
+    h.create("c1", "app", Some("site"), "app", "sha256:img1", "no");
+    h.with("c1", |i| {
+        i.config
+            .labels
+            .insert("contmon.role".into(), "service".into());
+    });
+    h.start("c1");
+    h.take();
+    h.with("c1", |i| i.state.oom_killed = true);
+    h.send("c1", "oom", &[]);
+    h.die("c1", 137, false);
+    let events = h.take_events();
+    assert_eq!(
+        events.iter().map(|e| e.kind).collect::<Vec<_>>(),
+        [Kind::Oom, Kind::Exited]
+    );
+    assert!(events[1].message.starts_with("Killed: out of memory"));
+    assert_eq!(h.slot(APP).status, Status::Failed);
+}
+
+#[test]
+fn health_checks() {
+    let mut h = Host::new();
+    h.create(
+        "c1",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("c1");
+    h.health("c1", "starting");
+    assert_eq!(h.slot(APP).status, Status::Starting);
+    h.health("c1", "healthy");
+    assert_eq!(h.slot(APP).status, Status::Running);
+    h.take();
+    h.wait(MINUTE);
+    h.health("c1", "unhealthy");
+    h.health("c1", "unhealthy");
+    let events = h.take_events();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].message, "Unhealthy: connection refused");
+    assert_eq!(h.slot(APP).status, Status::Unhealthy);
+    h.wait(5 * MINUTE);
+    h.health("c1", "healthy");
+    let events = h.take_events();
+    assert_eq!(events[0].message, "Healthy again after 5m 0s");
+    assert_eq!(events[0].severity, Severity::Good);
+}
+
+#[test]
+fn oneshots() {
+    let mut h = Host::new();
+    h.create("c1", "init", Some("site"), "init", "sha256:img1", "no");
+    h.start("c1");
+    h.wait(3000);
+    h.die("c1", 0, false);
+    assert_eq!(h.slot("compose:site/init").role, Role::Oneshot);
+    assert_eq!(h.slot("compose:site/init").status, Status::Completed);
+    let events = h.take_events();
+    assert_eq!(events.last().unwrap().message, "Completed after 3s");
+    h.start("c1");
+    h.die("c1", 2, false);
+    assert_eq!(h.slot("compose:site/init").status, Status::Failed);
+    assert_eq!(h.take().last(), Some(&(Kind::Exited, Severity::Critical)));
+}
+
+#[test]
+fn services_others_wait_for_are_oneshots() {
+    let mut h = Host::new();
+    h.create(
+        "c1",
+        "web",
+        Some("site"),
+        "web",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.with("c1", |i| {
+        i.config.labels.insert(
+            "com.docker.compose.depends_on".into(),
+            "migrate:service_completed_successfully:false".into(),
+        );
+    });
+    // Learnt from the web container as a sync sees it after a restart of contmon.
+    h.state.containers.clear();
+    let all = vec![(h.docker["c1"].clone(), None)];
+    h.observe(Observation::Sync(all));
+    h.create(
+        "c2",
+        "migrate",
+        Some("site"),
+        "migrate",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    assert_eq!(h.slot("compose:site/migrate").role, Role::Oneshot);
+    assert_eq!(h.slot("compose:site/web").role, Role::Service);
+}
+
+#[test]
+fn stopped_service_and_removal() {
+    let mut h = Host::new();
+    h.create(
+        "c1",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("c1");
+    h.take();
+    h.stop("c1");
+    assert_eq!(h.slot(APP).status, Status::Stopped);
+    h.destroy("c1");
+    assert_eq!(h.slot(APP).status, Status::Absent);
+    h.wait(30_000);
+    h.tick();
+    assert_eq!(h.take().len(), 1);
+    h.wait(MINUTE);
+    h.tick();
+    assert_eq!(h.take(), [(Kind::Removed, Severity::Warning)]);
+    h.wait(MINUTE);
+    h.tick();
+    assert_eq!(h.take(), []);
+}
+
+#[test]
+fn renaming_a_running_container() {
+    let mut h = Host::new();
+    h.create(
+        "c1",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("c1");
+    h.take();
+    h.rename("c1", "app2");
+    assert_eq!(h.take(), [(Kind::Renamed, Severity::Info)]);
+    assert_eq!(h.slot(APP).name, "app2");
+}
+
+#[test]
+fn sync_finds_what_happened_unobserved() {
+    let mut h = Host::new();
+    h.create(
+        "c1",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("c1");
+    h.create(
+        "c2",
+        "gone",
+        Some("site"),
+        "gone",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("c2");
+    h.take();
+    // Unobserved: c1 restarted twice and is unhealthy, c2 was removed, c3 appeared.
+    h.wait(HOUR);
+    let started = iso(h.now - MINUTE);
+    h.with("c1", |i| {
+        i.restart_count = 2;
+        i.state.started_at = started;
+        i.state.health = Some(DockerHealth {
+            status: "unhealthy".into(),
+            ..Default::default()
+        });
+    });
+    h.docker.remove("c2");
+    let mut c3 = h.docker["c1"].clone();
+    c3.id = "c3".into();
+    c3.name = "/new".into();
+    c3.config.labels = labels(Some("site"), "new");
+    h.docker.insert("c3".into(), c3);
+    let all = h
+        .docker
+        .values()
+        .map(|i| (i.clone(), Some(Host::image(&i.image, "1"))))
+        .collect();
+    h.observe(Observation::Sync(all));
+    let events = h.take_events();
+    let kinds: Vec<(Kind, bool)> = events
+        .iter()
+        .map(|e| (e.kind, e.data.get("missed").is_some()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (Kind::Restarted, true),
+            (Kind::Health, true),
+            (Kind::Created, true)
+        ]
+    );
+    assert_eq!(events[0].data["count"], 2);
+    assert_eq!(h.slot(APP).status, Status::Unhealthy);
+    assert_eq!(h.slot("compose:site/gone").status, Status::Absent);
+    // A second sync finds nothing new.
+    let all = h.docker.values().map(|i| (i.clone(), None)).collect();
+    h.observe(Observation::Sync(all));
+    assert_eq!(h.take(), []);
+}
+
+#[test]
+fn update_available() {
+    let mut h = Host::new();
+    h.create(
+        "c1",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("c1");
+    let slot = h.state.by_key[APP];
+    h.observe(Observation::Newest {
+        slot,
+        image: Some(Host::image("sha256:img1", "1")),
+    });
+    assert!(h.slot(APP).update_available.is_none());
+    h.observe(Observation::Newest {
+        slot,
+        image: Some(Host::image("sha256:img2", "2")),
+    });
+    let available = h.slot(APP).update_available.clone().unwrap();
+    assert_eq!(available.id, "sha256:img2");
+    assert_eq!(available.version.as_deref(), Some("2"));
+    // Recreated with it: no longer pending.
+    h.stop("c1");
+    h.destroy("c1");
+    h.create(
+        "c2",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img2",
+        "unless-stopped",
+    );
+    assert!(h.slot(APP).update_available.is_none());
+}
+
+#[test]
+fn image_references() {
+    assert_eq!(split_ref("nginx:latest"), ("nginx", Some("latest"), None));
+    assert_eq!(
+        split_ref("localhost:5000/app"),
+        ("localhost:5000/app", None, None)
+    );
+    assert_eq!(
+        split_ref("localhost:5000/app:2@sha256:ab"),
+        ("localhost:5000/app", Some("2"), Some("sha256:ab"))
+    );
+    let image = ImageInfo {
+        digests: vec![
+            "mirror.example/nginx@sha256:other".into(),
+            "nginx@sha256:abc".into(),
+        ],
+        ..ImageInfo::default()
+    };
+    let r = ImageRef::new("docker.io/library/nginx:3", "sha256:id", Some(&image));
+    assert_eq!(r.digest.as_deref(), Some("sha256:abc"));
+    assert_eq!(r.pin, "docker.io/library/nginx@sha256:abc");
+    let local = ImageRef::new("app:dev", "sha256:id", Some(&ImageInfo::default()));
+    assert_eq!(local.pin, "sha256:id");
+}
