@@ -681,6 +681,166 @@ fn stopped_service_and_removal() {
     assert_eq!(h.take(), []);
 }
 
+/// A service that takes its time to stop after SIGTERM (a long stop timeout): still a stop, not a crash.
+#[test]
+fn slow_graceful_stop() {
+    let mut h = Host::new();
+    h.create(
+        "c1",
+        "db",
+        Some("site"),
+        "db",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.with("c1", |i| i.config.stop_timeout = Some(300));
+    // The snapshot was taken at creation: recreate it with the timeout.
+    let image = h
+        .state
+        .images
+        .get("sha256:img1")
+        .map(|i| i.defaults.clone());
+    let snapshot = Snapshot::new(&h.docker["c1"], image.as_ref());
+    h.state.containers.get_mut("c1").unwrap().snapshot = snapshot;
+    h.start("c1");
+    h.take();
+    h.send("c1", "kill", &[("signal", "15")]);
+    h.wait(4 * MINUTE);
+    h.die("c1", 0, false);
+    h.send("c1", "stop", &[]);
+    let events = h.take_events();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].severity, Severity::Info, "{}", events[0].message);
+    assert!(events[0].message.starts_with("Stopped (SIGTERM)"));
+    assert_eq!(h.slot("compose:site/db").status, Status::Stopped);
+}
+
+/// Past the stop timeout a die isn't the stop's: a SIGTERM the process ignored, then a crash much later.
+#[test]
+fn crash_long_after_a_signal() {
+    let mut h = Host::new();
+    h.create(
+        "c1",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("c1");
+    h.take();
+    h.send("c1", "kill", &[("signal", "15")]);
+    h.wait(HOUR);
+    h.die("c1", 1, false);
+    assert_eq!(h.take(), [(Kind::Exited, Severity::Critical)]);
+}
+
+/// A reload signal isn't a stop: a crash right after it is a crash.
+#[test]
+fn crash_after_a_reload_signal() {
+    let mut h = Host::new();
+    h.create(
+        "c1",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("c1");
+    h.take();
+    h.send("c1", "kill", &[("signal", "1")]);
+    h.wait(5000);
+    h.die("c1", 1, false);
+    assert_eq!(h.take(), [(Kind::Exited, Severity::Critical)]);
+    assert_eq!(h.slot(APP).status, Status::Failed);
+}
+
+/// A container configured to stop with another signal (httpd: SIGWINCH) is stopped by it.
+#[test]
+fn custom_stop_signal() {
+    let mut h = Host::new();
+    h.create(
+        "c1",
+        "web",
+        Some("site"),
+        "web",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.state
+        .containers
+        .get_mut("c1")
+        .unwrap()
+        .snapshot
+        .stop_signal = "SIGWINCH".into();
+    h.start("c1");
+    h.take();
+    h.send("c1", "kill", &[("signal", "28")]);
+    h.die("c1", 0, false);
+    assert_eq!(h.take(), [(Kind::Exited, Severity::Info)]);
+}
+
+/// The stop reported before the die, its signal too long ago to tell: the stop says it was asked for.
+#[test]
+fn stop_without_a_recent_signal() {
+    let mut h = Host::new();
+    h.create(
+        "c1",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("c1");
+    h.take();
+    h.send("c1", "kill", &[("signal", "15")]);
+    h.wait(HOUR);
+    let now = iso(h.now);
+    h.with("c1", |i| {
+        i.state.status = "exited".into();
+        i.state.running = false;
+        i.state.exit_code = 0;
+        i.state.finished_at = now;
+    });
+    h.send("c1", "stop", &[]);
+    h.send("c1", "die", &[("exitCode", "0")]);
+    let events = h.take_events();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].severity, Severity::Info);
+    assert_eq!(events[0].message, "Stopped, exit code 0");
+}
+
+/// Docker reported the OOM kill as an event but the inspect after the die doesn't say so.
+#[test]
+fn oom_event_without_the_flag() {
+    let mut h = Host::new();
+    h.create(
+        "c1",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("c1");
+    h.take();
+    h.send("c1", "oom", &[]);
+    h.die("c1", 137, true);
+    let events = h.take_events();
+    assert!(
+        events[1].message.starts_with("Killed: out of memory"),
+        "{}",
+        events[1].message
+    );
+    // A new run starts without it.
+    h.wait(1000);
+    h.with("c1", |i| i.restart_count += 1);
+    h.start("c1");
+    assert!(!h.state.containers["c1"].oom_killed);
+}
+
 /// Docker may report the stop before the die: the container is stopped all along, never failed.
 #[test]
 fn stop_reported_before_die() {

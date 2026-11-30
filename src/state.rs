@@ -21,8 +21,11 @@ const MINUTE: i64 = 60_000;
 const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
 
-/// A die this soon after a kill was asked for (`docker stop`, a recreation, ...), not a crash.
-const KILL_WINDOW: i64 = MINUTE;
+/// Docker's stop timeout when the container sets none: after it, `docker stop` sends SIGKILL.
+const DEFAULT_STOP_TIMEOUT: i64 = 10_000;
+/// A die within the stop timeout plus this after a stopping signal was asked for (`docker stop`, a recreation,
+/// `docker kill`), not a crash. Docker sends SIGKILL once the timeout is over, which renews it.
+const STOP_MARGIN: i64 = MINUTE;
 /// A tracked container left without a container this long is reported as removed: a replacement usually follows
 /// within seconds.
 const REMOVED_AFTER: i64 = MINUTE;
@@ -523,6 +526,33 @@ fn health_output(inspect: &Inspect) -> Option<String> {
         return Some(format!("exit code {}", log.exit_code));
     }
     Some(output.chars().take(1000).collect())
+}
+
+/// A signal's number, from `15`, `TERM` or `SIGTERM`.
+fn signal_number(signal: &str) -> Option<i64> {
+    let name = signal.trim().trim_start_matches("SIG");
+    if let Ok(n) = name.parse() {
+        return Some(n);
+    }
+    Some(match name.to_ascii_uppercase().as_str() {
+        "HUP" => 1,
+        "INT" => 2,
+        "QUIT" => 3,
+        "KILL" => 9,
+        "USR1" => 10,
+        "USR2" => 12,
+        "TERM" => 15,
+        "WINCH" => 28,
+        "PWR" => 30,
+        _ => return None,
+    })
+}
+
+/// Whether a signal stops a container: the usual ones, or the one it is configured to stop with. Others (SIGHUP to
+/// reload, SIGWINCH, SIGUSR1) don't, and a crash after them is a crash.
+fn stops(signal: &str, stop_signal: &str) -> bool {
+    let n = signal_number(signal);
+    matches!(n, Some(2 | 3 | 9 | 15)) || (n.is_some() && n == signal_number(stop_signal))
 }
 
 fn signal_name(signal: &str) -> String {
@@ -1032,7 +1062,15 @@ impl State {
         c.state.clone_from(&inspect.state.status);
         c.health = running_health(inspect);
         c.health_output = health_output(inspect);
-        if let Some(started) = parse_rfc3339(&inspect.state.started_at) {
+        let started = parse_rfc3339(&inspect.state.started_at);
+        // Docker doesn't always flag an OOM kill it reported as an event: what is known of the current run stays, a
+        // new run starts over.
+        c.oom_killed = if started.is_some() && started != c.started_at {
+            inspect.state.oom_killed
+        } else {
+            c.oom_killed || inspect.state.oom_killed
+        };
+        if let Some(started) = started {
             c.started_at = Some(started);
             c.ever_started = true;
         }
@@ -1040,7 +1078,6 @@ impl State {
             c.finished_at = Some(finished);
             c.exit_code = Some(inspect.state.exit_code);
         }
-        c.oom_killed = inspect.state.oom_killed;
         let name = inspect.name();
         if !name.is_empty() {
             name.clone_into(&mut c.name);
@@ -1088,7 +1125,10 @@ impl State {
         match action.split(':').next().unwrap_or("").trim() {
             "kill" => {
                 if let Some(c) = self.containers.get_mut(id) {
-                    c.kill = Some((ts, attributes.get("signal").cloned().unwrap_or_default()));
+                    let signal = attributes.get("signal").cloned().unwrap_or_default();
+                    if stops(&signal, &c.snapshot.stop_signal) {
+                        c.kill = Some((ts, signal));
+                    }
                 }
             }
             // Only a stop asked for through the API (`docker stop`, Compose, an updater) is reported.
@@ -1158,10 +1198,20 @@ impl State {
                 let Some(c) = self.containers.get_mut(id) else {
                     return;
                 };
-                let kill = c.kill.take().filter(|(at, _)| ts - at <= KILL_WINDOW);
+                let timeout = c
+                    .snapshot
+                    .stop_timeout
+                    .filter(|t| *t >= 0)
+                    .map_or(DEFAULT_STOP_TIMEOUT, |t| t * 1000);
+                let kill = c
+                    .kill
+                    .take()
+                    .filter(|(at, _)| ts - at <= timeout + STOP_MARGIN);
                 let oom = c.oom_killed;
                 let memory = c.snapshot.memory;
-                c.stopped = kill.is_some();
+                // Asked for: a stopping signal shortly before, or the stop Docker reported before this die.
+                let stopped_first = c.stopped;
+                c.stopped = kill.is_some() || stopped_first;
                 c.exit_code = Some(code);
                 c.finished_at = Some(ts);
                 if observed.inspect.is_none()
@@ -1172,7 +1222,14 @@ impl State {
                 let ran = c.started_at.map(|s| ts - s).filter(|d| *d >= 0);
                 let ran_text = ran.map_or_default(|d| format!(" after {}", duration(d)));
                 let mut data = json!({ "exitCode": code, "oom": oom, "ran": ran });
-                let (severity, message) = if let Some((_, signal)) = &kill {
+                let (severity, message) = if kill.is_none() && stopped_first {
+                    let why = if newer {
+                        "Stopped for its replacement"
+                    } else {
+                        "Stopped"
+                    };
+                    (Severity::Info, format!("{why}, exit code {code}"))
+                } else if let Some((_, signal)) = &kill {
                     set(&mut data, "signal", json!(signal));
                     let why = if newer {
                         "Stopped for its replacement"
