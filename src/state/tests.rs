@@ -1015,11 +1015,15 @@ fn sync_finds_what_happened_unobserved() {
 #[test]
 fn status_kept_across_a_time_not_watched() {
     let mut h = Host::new();
-    for (id, service) in [("c1", "app"), ("c2", "worker")] {
+    for (id, service) in [("c1", "app"), ("c2", "worker"), ("c3", "old")] {
         h.create(id, service, Some("site"), service, "sha256:img1", "always");
         h.start(id);
     }
     let started = h.now;
+    h.wait(HOUR);
+    h.stop("c3");
+    h.destroy("c3");
+    let removed = h.now;
     h.wait(DAY);
     // contmon stops for ten minutes; meanwhile the worker crashes and Docker restarts it.
     let gap = h.now;
@@ -1051,6 +1055,10 @@ fn status_kept_across_a_time_not_watched() {
     assert_eq!(worker.status, Status::Running);
     assert_eq!(worker.status_since, h.now);
     assert_eq!(worker.before_unknown, None);
+    // Removed before, removed since then.
+    let old = h.slot("compose:site/old");
+    assert_eq!(old.status, Status::Absent);
+    assert_eq!(old.status_since, removed);
 }
 
 #[test]

@@ -1012,12 +1012,14 @@ impl State {
         // Back from not knowing: in the status it was in, with the container it had then (started before contmon
         // stopped knowing), it has been in it since before.
         let unknown_since = (slot.status == Status::Unknown).then_some(slot.status_since);
+        // Removed before, it is still removed since then.
         let resumed = match (slot.before_unknown, unknown_since) {
-            (Some((before, since)), Some(gap)) if before == status => slot
-                .primary(&self.containers)
-                .and_then(|c| c.started_at)
-                .is_some_and(|started| started <= gap)
-                .then_some(since),
+            (Some((before, since)), Some(gap)) if before == status => (status == Status::Absent
+                || slot
+                    .primary(&self.containers)
+                    .and_then(|c| c.started_at)
+                    .is_some_and(|started| started <= gap))
+            .then_some(since),
             _ => None,
         };
         if let Some(slot) = self.slots.get_mut(&slot_id)
