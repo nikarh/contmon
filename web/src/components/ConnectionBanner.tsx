@@ -3,7 +3,7 @@ import { IconPlugConnectedX } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 
 import { rpc, type Connection } from '../api/rpc'
-import { ago } from '../lib/format'
+import { ago, clock } from '../lib/format'
 import { useNow } from '../lib/useNow'
 import classes from './ConnectionBanner.module.css'
 
@@ -61,10 +61,6 @@ function describe({ problem, failures, lostAt }: Connection): Description {
         reload: true,
       }
   }
-}
-
-function clock(ms: number): string {
-  return new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 }
 
 /** While the UI isn't connected to contmon: why, as far as is known, and that it keeps trying. */

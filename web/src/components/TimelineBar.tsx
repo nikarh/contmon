@@ -1,21 +1,15 @@
 import { useState, type PointerEvent } from 'react'
 
 import type { TimelineRow } from '../api/generated/model'
+import { clock, dateTime } from '../lib/format'
 import { CLASS_LABELS } from '../lib/labels'
 import classes from './TimelineBar.module.css'
 
-const span = new Intl.DateTimeFormat(undefined, {
-  month: 'short',
-  day: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-})
 const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
 
 function bucketLabel(start: number, width: number): string {
   if (width >= 86_400_000) return day.format(start)
-  const end = new Date(start + width)
-  return `${span.format(start)}–${end.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`
+  return `${dateTime(start)}–${clock(start + width)}`
 }
 
 /** A tracked container's status over a period, a bucket per segment, colored by the worst it went through. Pointing

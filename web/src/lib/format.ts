@@ -17,18 +17,24 @@ export function ago(ms: number, now: number): string {
   return `${length(diff)} ago`
 }
 
+// Times are on a 24-hour clock whatever the locale says (no AM/PM); the rest (the order, month names) is the locale's.
+const H23 = { hourCycle: 'h23' } as const
+
 const timeFormat = new Intl.DateTimeFormat(undefined, {
+  ...H23,
   hour: '2-digit',
   minute: '2-digit',
   second: '2-digit',
 })
 const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
+  ...H23,
   month: 'short',
   day: 'numeric',
   hour: '2-digit',
   minute: '2-digit',
 })
 const fullFormat = new Intl.DateTimeFormat(undefined, {
+  ...H23,
   year: 'numeric',
   month: 'short',
   day: 'numeric',
@@ -36,6 +42,21 @@ const fullFormat = new Intl.DateTimeFormat(undefined, {
   minute: '2-digit',
   second: '2-digit',
 })
+const clockFormat = new Intl.DateTimeFormat(undefined, {
+  ...H23,
+  hour: '2-digit',
+  minute: '2-digit',
+})
+
+/** Hours and minutes: `14:05`. */
+export function clock(ms: number): string {
+  return clockFormat.format(ms)
+}
+
+/** A date with hours and minutes: `30 Nov, 14:05`. */
+export function dateTime(ms: number): string {
+  return dateTimeFormat.format(ms)
+}
 
 /** A moment, as briefly as it is clear: the time today, else the date and time. */
 export function when(ms: number, now: number): string {
