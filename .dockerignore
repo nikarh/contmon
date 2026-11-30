@@ -1,0 +1,7 @@
+target
+dev
+out
+e2e
+web/node_modules
+web/dist
+.git
