@@ -46,7 +46,7 @@ services:
       init-proxy:
         condition: service_completed_successfully
   contmon:
-    image: contmon:e2e
+    image: ${CONTMON_IMAGE:-contmon:e2e}
     container_name: contmon
     <<: *hardened
     restart: unless-stopped
@@ -58,7 +58,7 @@ services:
     volumes:
       - proxy-run:/run/proxy
       - contmon-data:/data
-      - ./contmon.toml:/etc/contmon.toml:ro
+      - ${CONTMON_TOML:-./contmon.toml}:/etc/contmon.toml:ro
     ports:
       - "127.0.0.1:8080:8080"
     deploy:

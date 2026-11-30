@@ -6,8 +6,9 @@ what contmon makes of it through its RPC. They run in a throwaway VM under QEMU:
 ```sh
 mise run e2e              # or e2e/run.sh
 KEEP_VM=1 mise run e2e    # leave the VM running afterwards
-mise run screenshots      # the UI on a phone and a desktop, dark and light, from the kept VM, into out/screenshots
 e2e/vm.sh down            # stop it
+mise run demo             # the demo, in a VM that is left running (http://127.0.0.1:18080 with e2e/vm.sh forward 18080 8080)
+mise run screenshots      # the docs' screenshots, of the demo, into docs/screenshots
 ```
 
 The host needs `qemu-system-x86_64`, `qemu-img`, `genisoimage` (or `mkisofs`), `ssh`, `curl` and read/write access to
@@ -36,3 +37,12 @@ short loop periods (`compose/contmon.toml`). The scenarios (`scenarios.sh`) chec
 - what happened while contmon was stopped (a stop, a new container, a removal) is found when it starts, and the time
   it didn't watch is unknown on the timeline; a removal is reported a minute later;
 - the socket proxy blocked nothing contmon asked for.
+
+## The demo
+
+The screenshots in `docs/` are of a demo (`demo.sh`, the stacks in `demo/`): a made-up online shop (a proxy, a
+storefront, an API and a worker on stand-in images, PostgreSQL and Redis, a migration and a nightly backup), a few
+tools and two plain containers. It sets the VM's clock ten days back and moves it forward from one event to the next:
+updates (a new tag, a rebuilt one, one pulled and not deployed), a deploy that loops until it is fixed, OOM kills, a
+failed backup, configuration changes, a removal, contmon itself down for twenty minutes, and a health check failing
+right now. It ends at the real time, a few minutes later, with the history of ten days.

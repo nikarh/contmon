@@ -81,9 +81,18 @@ run = "docker build -t contmon:dev ."
 description = "End-to-end tests in a throwaway VM with Docker: mise run e2e"
 run = "e2e/run.sh"
 
+[tasks.demo]
+description = "The demo the screenshots are taken of, in the e2e VM, which is kept running: KEEP_VM=1 implied"
+env = { KEEP_VM = "1" }
+run = "e2e/run.sh demo"
+
 [tasks.screenshots]
-description = "Screenshots of the UI at phone and desktop sizes, from the e2e VM (KEEP_VM=1 mise run e2e first)"
-run = ["npm --prefix e2e ci --no-audit --no-fund", "node e2e/screenshots.mjs"]
+description = "The docs' screenshots (docs/screenshots/): runs the demo in the e2e VM, takes them, stops the VM"
+run = [
+  "npm --prefix e2e ci --no-audit --no-fund",
+  "KEEP_VM=1 e2e/run.sh demo",
+  "node e2e/screenshots.mjs; status=$?; e2e/vm.sh down; exit $status",
+]
 
 [tasks."db:prepare"]
 description = "Refresh .sqlx/ after changing a query or migration"

@@ -1,0 +1,33 @@
+# The demo's tools: notifications, search and the documentation site.
+name: tools
+
+services:
+  notifier:
+    image: ghcr.io/example/notifier:1
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    user: "65534:65534"
+    tmpfs: [/tmp]
+    restart: unless-stopped
+    mem_limit: 64m
+    environment:
+      SMTP_HOST: mail.example.com
+  search:
+    image: ghcr.io/example/search:0.9
+    user: "1000:1000"
+    tmpfs: [/tmp]
+    restart: unless-stopped
+    mem_limit: 512m
+    volumes:
+      - search-index:/var/lib/search
+  docs:
+    image: caddy:2-alpine
+    command: ["caddy", "file-server", "--listen", ":8080", "--root", "/srv"]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/data, /config]
+    mem_limit: 32m
+
+volumes:
+  search-index:

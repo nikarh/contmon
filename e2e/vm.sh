@@ -34,12 +34,15 @@ DISK="${DIR}/disk.qcow2"
 PIDFILE="${DIR}/qemu.pid"
 CONSOLE_LOG="${DIR}/console.log"
 
-# The images the scenarios run, pulled while provisioning.
+# The images the scenarios and the demo run, pulled while provisioning.
 IMAGES=(
   alpine:3
   registry:3
   ghcr.io/nicholas-fedor/watchtower:1.17.1
   ghcr.io/wollomatic/socket-proxy:1.13.2
+  caddy:2-alpine
+  postgres:17-alpine
+  redis:7-alpine
 )
 
 ssh_opts=(

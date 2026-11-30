@@ -1,0 +1,115 @@
+# The demo's online shop: a proxy in front of a storefront and an API, a worker, a database, a cache, a migration
+# that runs before the API, and a nightly backup.
+name: shop
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  user: "65534:65534"
+  tmpfs: [/tmp]
+
+services:
+  proxy:
+    image: caddy:2-alpine
+    command: ["caddy", "reverse-proxy", "--from", ":8080", "--to", "storefront:8080"]
+    restart: unless-stopped
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8080"]
+      interval: 30s
+      timeout: 3s
+    depends_on:
+      storefront:
+        condition: service_healthy
+  storefront:
+    image: ghcr.io/example/storefront:${STOREFRONT_TAG:-2.3.0}
+    <<: *hardened
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      API_URL: http://api:8080
+    depends_on:
+      api:
+        condition: service_healthy
+  api:
+    image: ghcr.io/example/shop-api:1.8
+    <<: *hardened
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      DATABASE_URL: postgres://shop@${DB_HOST:-db}/shop
+      REDIS_URL: redis://cache:6379
+      LOG_LEVEL: info
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+  worker:
+    image: ghcr.io/example/shop-worker:1.8
+    <<: *hardened
+    restart: unless-stopped
+    mem_limit: 96m
+    environment:
+      DATABASE_URL: postgres://shop@db/shop
+      CONCURRENCY: "4"
+    depends_on:
+      db:
+        condition: service_healthy
+  migrate:
+    image: ghcr.io/example/shop-api:1.8
+    command: ["job"]
+    <<: *hardened
+    environment:
+      DATABASE_URL: postgres://shop@db/shop
+      JOB_SECONDS: "3"
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+  backup:
+    image: ghcr.io/example/pg-backup:2.1
+    command: ["job"]
+    environment:
+      PGHOST: db
+      JOB_SECONDS: "4"
+    volumes:
+      - ./state:/state:ro
+      - backups:/backups
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    mem_limit: 256m
+    shm_size: 64m
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_DB: shop
+      POSTGRES_PASSWORD: not-a-real-password
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "shop"]
+      interval: 10s
+      timeout: 3s
+  cache:
+    image: redis:7-alpine
+    command: ["redis-server", "--maxmemory", "${CACHE_MAX:-96mb}", "--save", ""]
+    restart: unless-stopped
+    mem_limit: ${CACHE_LIMIT:-128m}
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+
+volumes:
+  db-data:
+  backups:
