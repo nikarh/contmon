@@ -31,6 +31,8 @@ const STOP_MARGIN: i64 = MINUTE;
 const REMOVED_AFTER: i64 = MINUTE;
 /// Restarts are counted over this long.
 const RESTARTS_KEPT: i64 = DAY;
+/// OOM kills of one container are reported once in this long; the others are counted into the next report.
+const OOM_EVERY: i64 = HOUR;
 
 #[derive(Debug, Clone)]
 pub struct Settings {
@@ -334,6 +336,11 @@ pub struct Slot {
     pub loop_restarts: i64,
     pub last_exit: Option<i64>,
     pub last_oom: Option<i64>,
+    /// The last OOM kill reported as an event, and those since, folded into the next one.
+    #[serde(default)]
+    pub oom_reported: Option<i64>,
+    #[serde(default)]
+    pub oom_unreported: i64,
     /// Since when it has no container.
     pub empty_since: Option<i64>,
     /// The removal was reported.
@@ -692,6 +699,8 @@ impl State {
                 loop_restarts: 0,
                 last_exit: None,
                 last_oom: None,
+                oom_reported: None,
+                oom_unreported: 0,
                 empty_since: None,
                 removal_reported: false,
                 update_available: None,
@@ -1295,14 +1304,28 @@ impl State {
                     c.oom_killed = true;
                 }
                 let memory = self.containers.get(id).map_or(0, |c| c.snapshot.memory);
+                // A container whose processes are killed again and again (a browser's, say) gets an event an hour,
+                // with how many more there were.
+                let mut folded = None;
                 if let Some(slot) = self.slots.get_mut(&slot_id) {
                     slot.last_oom = Some(ts);
+                    if looping || slot.oom_reported.is_some_and(|at| ts - at < OOM_EVERY) {
+                        slot.oom_unreported += 1;
+                    } else {
+                        folded = Some(std::mem::take(&mut slot.oom_unreported));
+                        slot.oom_reported = Some(ts);
+                    }
                 }
-                if !looping {
+                if let Some(more) = folded {
                     let limit = if memory > 0 {
                         format!(" (limit {} MiB)", memory / 1024 / 1024)
                     } else {
                         String::new()
+                    };
+                    let more_text = match more {
+                        0 => String::new(),
+                        1 => ", and 1 more before".to_owned(),
+                        n => format!(", and {n} more before"),
                     };
                     Self::emit(
                         fx,
@@ -1311,8 +1334,8 @@ impl State {
                         ts,
                         Kind::Oom,
                         Severity::Critical,
-                        format!("Out of memory{limit}: a process was killed"),
-                        json!({ "memory": memory }),
+                        format!("Out of memory{limit}: a process was killed{more_text}"),
+                        json!({ "memory": memory, "more": more }),
                     );
                 }
                 fx.push(Effect::SaveSlot(slot_id));

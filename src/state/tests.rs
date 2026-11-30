@@ -1024,3 +1024,31 @@ fn image_references() {
     let local = ImageRef::new("app:dev", "sha256:id", Some(&ImageInfo::default()));
     assert_eq!(local.pin, "sha256:id");
 }
+
+/// Processes of one container killed for memory again and again (a browser's tabs): an event an hour, counting.
+#[test]
+fn repeated_oom_kills_fold() {
+    let mut h = Host::new();
+    h.create(
+        "c1",
+        "browser",
+        Some("site"),
+        "browser",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("c1");
+    h.take();
+    for _ in 0..30 {
+        h.send("c1", "oom", &[]);
+        h.wait(5 * MINUTE);
+    }
+    let events = h.take_events();
+    assert_eq!(events.len(), 3, "{events:?}");
+    assert!(
+        events[1].message.ends_with("and 11 more before"),
+        "{}",
+        events[1].message
+    );
+    assert_eq!(events[1].data["more"], 11);
+}
