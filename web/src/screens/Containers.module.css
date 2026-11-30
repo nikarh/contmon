@@ -1,0 +1,85 @@
+.screen {
+  gap: 10px;
+}
+
+.filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.search {
+  width: 100%;
+}
+
+.show {
+  width: 100%;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.nameText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dim {
+  color: var(--ink-dim);
+}
+
+.warn {
+  color: var(--status-warn);
+  font-weight: 650;
+}
+
+.notice {
+  color: var(--status-info);
+}
+
+.grade {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  font-weight: 700;
+  font-size: 12.5px;
+  background: color-mix(in srgb, var(--grade) 18%, transparent);
+  color: color-mix(in srgb, var(--grade) 85%, var(--ink));
+}
+
+.grade[data-grade='A'] {
+  --grade: var(--status-good);
+}
+.grade[data-grade='B'] {
+  --grade: #94d82d;
+}
+.grade[data-grade='C'] {
+  --grade: var(--status-warn);
+}
+.grade[data-grade='D'],
+.grade[data-grade='F'] {
+  --grade: var(--status-bad);
+}
+
+@media (min-width: 48em) {
+  .filters {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .search {
+    width: 280px;
+  }
+
+  .show {
+    width: auto;
+  }
+}

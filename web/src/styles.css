@@ -1,0 +1,130 @@
+:root {
+  --tabbar-height: 64px;
+  --header-height: 54px;
+  --content-width: 1240px;
+  --bg: light-dark(#f4f3ef, var(--mantine-color-dark-8));
+  --surface: light-dark(#ffffff, var(--mantine-color-dark-7));
+  --surface-raised: light-dark(#ffffff, var(--mantine-color-dark-6));
+  --hairline: light-dark(rgb(16 24 32 / 0.09), rgb(230 240 250 / 0.07));
+  --hairline-strong: light-dark(rgb(16 24 32 / 0.16), rgb(230 240 250 / 0.13));
+  --ink: var(--mantine-color-text);
+  --ink-dim: light-dark(#4f5862, var(--mantine-color-dark-1));
+  --ink-faint: light-dark(#7d8690, var(--mantine-color-dark-2));
+  --row-hover: light-dark(rgb(16 24 32 / 0.035), rgb(230 240 250 / 0.035));
+  --accent: light-dark(var(--mantine-color-signal-7), var(--mantine-color-signal-4));
+  --status-good: light-dark(#2b8a3e, #5fd47a);
+  --status-done: light-dark(#7fb78c, #3d7a4c);
+  --status-warn: light-dark(#b26b00, #ffb547);
+  --status-bad: light-dark(#c92a2a, #ff7b7b);
+  --status-info: light-dark(#1971c2, #74c0fc);
+  --status-change: light-dark(#7048e8, #b197fc);
+  --status-off: light-dark(#dcdfe3, #262c33);
+  --status-unknown: light-dark(#b8bec5, #4a535c);
+  --status-none: light-dark(#eceef0, #1b2026);
+}
+
+/* Space for the scrollbar is always reserved, so the layout doesn't shift between short and long pages. */
+html {
+  scrollbar-gutter: stable;
+}
+
+:root[data-mantine-color-scheme='light'] {
+  color-scheme: light;
+}
+
+:root[data-mantine-color-scheme='dark'] {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--bg);
+  -webkit-tap-highlight-color: transparent;
+  text-rendering: optimizeLegibility;
+}
+
+.mono {
+  font-family: var(--mantine-font-family-monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.92em;
+  letter-spacing: -0.01em;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cards: flat surfaces with a hairline, no shadows. */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--mantine-radius-md);
+}
+
+.panel-title {
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.panel-link {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--ink-dim);
+  text-decoration: none;
+}
+
+.panel-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* A screen that fills the height left below the header: its last child, a grid, takes what is left. */
+.fill {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+a.plain {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.plain:hover {
+  color: var(--accent);
+}
+
+/* Conditions and classes as colors, for dots, bars and badges. */
+[data-tone='ok'],
+[data-tone='good'] {
+  --tone: var(--status-good);
+}
+[data-tone='done'] {
+  --tone: var(--status-done);
+}
+[data-tone='notice'],
+[data-tone='info'] {
+  --tone: var(--status-info);
+}
+[data-tone='change'] {
+  --tone: var(--status-change);
+}
+[data-tone='warning'],
+[data-tone='warn'] {
+  --tone: var(--status-warn);
+}
+[data-tone='critical'],
+[data-tone='bad'] {
+  --tone: var(--status-bad);
+}
+[data-tone='unknown'] {
+  --tone: var(--status-unknown);
+}
+[data-tone='off'] {
+  --tone: var(--status-off);
+}
+[data-tone='none'] {
+  --tone: var(--status-none);
+}

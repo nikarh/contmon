@@ -1,0 +1,144 @@
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.loading {
+  display: flex;
+  justify-content: center;
+  padding: 48px;
+}
+
+.counts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.count {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  border-radius: var(--mantine-radius-md);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-top: 3px solid var(--tone);
+}
+
+.count[data-zero] {
+  border-top-color: var(--hairline-strong);
+}
+
+.count[data-zero][data-tone='ok'] {
+  border-top-color: var(--tone);
+}
+
+.countValue {
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.count[data-zero] .countValue {
+  color: var(--ink-faint);
+}
+
+.countLabel {
+  font-size: 12px;
+  color: var(--ink-dim);
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px 6px;
+}
+
+.allGood {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+}
+
+.issue {
+  display: block;
+  padding: 10px 14px;
+  border-top: 1px solid var(--hairline);
+}
+
+.issue:hover {
+  background: var(--row-hover);
+}
+
+.issueTop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.issueName {
+  min-width: 0;
+  font-weight: 620;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issueTop > :last-child {
+  margin-left: auto;
+}
+
+.issueText {
+  margin: 4px 0 0 18px;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.issueTitle {
+  font-weight: 600;
+}
+
+.issueDetail,
+.issueMore {
+  color: var(--ink-dim);
+}
+
+.issueSince {
+  color: var(--ink-faint);
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--hairline);
+  min-width: 0;
+}
+
+.notice:hover {
+  background: var(--row-hover);
+}
+
+.noticeText {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--ink-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+@media (min-width: 62em) {
+  .counts {
+    grid-template-columns: repeat(4, minmax(0, 200px));
+  }
+}

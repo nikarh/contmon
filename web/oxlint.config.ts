@@ -145,5 +145,11 @@ export default defineConfig({
       files: ['src/api/rpc.ts', 'src/api/hooks.ts'],
       rules: { 'typescript/no-unsafe-type-assertion': 'off' },
     },
+    {
+      // TanStack Virtual's virtualizer hands out new functions on every render, which the React Compiler can't
+      // memoize: the list re-renders as it scrolls anyway, which is what it is for.
+      files: ['src/components/EventList.tsx'],
+      rules: { 'react/incompatible-library': 'off' },
+    },
   ],
 })

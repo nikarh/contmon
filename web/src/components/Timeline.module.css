@@ -1,0 +1,97 @@
+.panel {
+  padding: 14px 14px 16px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-bottom: 6px;
+  font-size: 11.5px;
+  color: var(--ink-faint);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--tone);
+}
+
+.swatch[data-tone='unknown'] {
+  background: repeating-linear-gradient(-45deg, var(--status-unknown) 0 2px, transparent 2px 4px);
+}
+
+.swatch[data-tone='done'] {
+  background: color-mix(in srgb, var(--tone) 70%, var(--status-off));
+}
+
+.group {
+  margin-top: 14px;
+}
+
+.groupTitle {
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin-bottom: 4px;
+}
+
+/* A phone: the name above its bar, both the full width. */
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.name {
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 560;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.availability {
+  margin-left: auto;
+  flex: none;
+  font-size: 12px;
+  color: var(--ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 48em) {
+  .row {
+    display: grid;
+    grid-template-columns: minmax(160px, 240px) 1fr;
+    align-items: center;
+    gap: 16px;
+    padding: 5px 0;
+  }
+}

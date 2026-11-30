@@ -1,0 +1,9 @@
+{
+  "name": "contmon",
+  "short_name": "contmon",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#111418",
+  "theme_color": "#111418",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
