@@ -1,0 +1,14 @@
+# The image CI publishes, from a binary CI has built already (see .github/workflows/publish.yml): rebuilding inside
+# Docker would compile everything from scratch on every run. The Dockerfile next to this one builds the same image
+# from source.
+FROM scratch
+# /data comes with mode 1777: a new named volume takes it, so any uid can write the database.
+COPY ci-rootfs/ /
+LABEL org.opencontainers.image.source="https://github.com/nikarh/contmon" \
+      org.opencontainers.image.description="Watches Docker containers: health, restart loops, recreations, image and configuration changes" \
+      org.opencontainers.image.licenses="MIT OR Apache-2.0"
+USER 65534:65534
+EXPOSE 8080
+VOLUME /data
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=1s CMD ["/contmon", "healthcheck"]
+ENTRYPOINT ["/contmon"]

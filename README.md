@@ -135,6 +135,25 @@ volumes:
 The UI has no authentication of its own: put it behind a reverse proxy that has (it checks that a WebSocket's
 `Origin` matches its `Host` or `X-Forwarded-Host`). The image's `HEALTHCHECK` runs `contmon healthcheck`.
 
+The image is `ghcr.io/nikarh/contmon`: `X.Y.Z`, `X.Y` and `latest` for releases, `main` (and `sha-<commit>`) for the
+newest build of `main`.
+
+### Without Docker
+
+Every [release](https://github.com/nikarh/contmon/releases) has the static binary for x86_64 Linux (no dependencies),
+and the `latest` pre-release has the newest build of `main`. `SHA256SUMS.asc` signs the checksums of the files:
+
+```sh
+base=https://github.com/nikarh/contmon/releases/latest/download
+curl -fL -O "$base/contmon-x86_64-unknown-linux-musl" -O "$base/SHA256SUMS" -O "$base/SHA256SUMS.asc"
+curl -fL https://raw.githubusercontent.com/nikarh/contmon/main/docs/signing-key.asc | gpg --import
+gpg --verify SHA256SUMS.asc SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+The signing key is "contmon releases", `0713017E40A7EAB192F21513721DD30CD2484D59`. How releases are made:
+[docs/releasing.md](docs/releasing.md).
+
 ## Coming from healthmon
 
 `contmon import-healthmon <healthmon.db> [--existing <file>]` replays healthmon's history into a new database (the
