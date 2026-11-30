@@ -135,6 +135,25 @@ volumes:
 The UI has no authentication of its own: put it behind a reverse proxy that has (it checks that a WebSocket's
 `Origin` matches its `Host` or `X-Forwarded-Host`). The image's `HEALTHCHECK` runs `contmon healthcheck`.
 
+## Coming from healthmon
+
+`contmon import-healthmon <healthmon.db> [--existing <file>]` replays healthmon's history into a new database (the
+configured one, which must be empty), through the same logic that follows Docker, so that restarts, loops, stops,
+OOM kills and image updates come out as contmon reports them, not as healthmon did. healthmon kept no health checks
+and no removals: there is no health history, and a container is taken as removed when a newer one of its service
+appeared (or after its last event, for the last one). `--existing` lists the containers there are now, one per line,
+which tells which of the others are gone and the Compose identity of those healthmon didn't record:
+
+```sh
+docker ps -aq --no-trunc | xargs docker inspect --format \
+  '{{.Id}} {{.Name}} {{index .Config.Labels "com.docker.compose.project"}} {{index .Config.Labels "com.docker.compose.service"}} {{.HostConfig.RestartPolicy.Name}}' \
+  > existing.txt
+CONTMON_DATABASE=contmon.db contmon import-healthmon healthmon.db --existing existing.txt
+```
+
+The imported containers' configuration is made up from what healthmon knew; the first time contmon reaches Docker it
+takes the real one, without reporting the difference as a change.
+
 ## Development
 
 [mise](https://mise.jdx.dev) installs the tools and runs the tasks (`mise tasks` lists them):
