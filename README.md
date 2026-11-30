@@ -6,6 +6,19 @@ health checks, no crashes, no failed one-shots. It keeps the history of each con
 each one is configured, and shows it all in a web UI that works on a phone. It only reads: it never changes a
 container.
 
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/status-desktop-dark.webp">
+    <img src="docs/screenshots/status-desktop-light.webp" alt="The status page on a desktop" width="68%">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/status-phone-dark.webp">
+    <img src="docs/screenshots/status-phone-light.webp" alt="The status page on a phone" width="22%">
+  </picture>
+</p>
+
+Every screen, on a desktop and on a phone: [docs/screenshots.md](docs/screenshots.md).
+
 ## What it does
 
 **One container, however often it's recreated.** Docker Compose recreates a container under a temporary name
@@ -154,25 +167,6 @@ sha256sum --check --ignore-missing SHA256SUMS
 The signing key is "contmon releases", `0713017E40A7EAB192F21513721DD30CD2484D59`. How releases are made:
 [docs/releasing.md](docs/releasing.md).
 
-## Coming from healthmon
-
-`contmon import-healthmon <healthmon.db> [--existing <file>]` replays healthmon's history into a new database (the
-configured one, which must be empty), through the same logic that follows Docker, so that restarts, loops, stops,
-OOM kills and image updates come out as contmon reports them, not as healthmon did. healthmon kept no health checks
-and no removals: there is no health history, and a container is taken as removed when a newer one of its service
-appeared (or after its last event, for the last one). `--existing` lists the containers there are now, one per line,
-which tells which of the others are gone and the Compose identity of those healthmon didn't record:
-
-```sh
-docker ps -aq --no-trunc | xargs docker inspect --format \
-  '{{.Id}} {{.Name}} {{index .Config.Labels "com.docker.compose.project"}} {{index .Config.Labels "com.docker.compose.service"}} {{.HostConfig.RestartPolicy.Name}}' \
-  > existing.txt
-CONTMON_DATABASE=contmon.db contmon import-healthmon healthmon.db --existing existing.txt
-```
-
-The imported containers' configuration is made up from what healthmon knew; the first time contmon reaches Docker it
-takes the real one, without reporting the difference as a change.
-
 ## Development
 
 [mise](https://mise.jdx.dev) installs the tools and runs the tasks (`mise tasks` lists them):
@@ -181,6 +175,7 @@ takes the real one, without reporting the difference as a change.
   http://localhost:5173.
 - `mise run check`: formatting, clippy, oxlint, the type check, tests, cargo-deny, generated files up to date.
 - `mise run e2e`: the end-to-end scenarios in a VM (see [e2e/README.md](e2e/README.md)).
+- `mise run screenshots`: the screenshots in `docs/screenshots/`, of a demo run in the same VM.
 - `mise run build`, `mise run docker`.
 
 ## License
