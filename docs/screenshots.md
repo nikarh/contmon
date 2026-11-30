@@ -1,12 +1,13 @@
 # Screenshots
 
-Every screen on a desktop and on a phone, in your browser's color scheme. The containers are a made-up online shop
-and a few tools (`e2e/demo/`), run through ten days of updates, a bad deploy, OOM kills and a failed backup by
-`mise run screenshots`, which retakes these.
+These are every screen of the UI on a desktop and on a phone, shown in your browser's color scheme. The containers
+belong to a made-up online shop and a few tools (`e2e/demo/`). A demo takes them through ten days of updates, a bad
+deploy, out-of-memory kills and a failed backup, and `mise run screenshots` runs it and retakes these screenshots.
 
 ## Status
 
-What needs attention first, every container's health over time, and the latest problems and changes.
+The status page lists what needs attention first. Below that are every container's health over time and the latest
+problems and changes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/status-desktop-dark.webp">
@@ -19,8 +20,9 @@ What needs attention first, every container's health over time, and the latest p
 
 ## Containers
 
-Every tracked container: status, problems, restarts, image and version, a newer image pulled but not running, the
-grade of its configuration, and how it is confined. On a phone the grid scrolls sideways.
+The containers page has a row for every tracked container. A row shows its status, problems, restarts, image and
+version, whether a newer image has been pulled but isn't running yet, the grade of its configuration and how it is
+confined. On a phone, the grid scrolls sideways.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/containers-desktop-dark.webp">
@@ -33,8 +35,8 @@ grade of its configuration, and how it is confined. On a phone the grid scrolls 
 
 ## A container
 
-Its problems, the facts, its timeline and its events: here the API of the shop, through a deploy that looped until
-it was fixed, a configuration change and an image update.
+A container's page shows its problems, a summary, its timeline and its events. This one is the shop's API, which went
+through a deploy that looped until it was fixed, a configuration change and an image update.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/container-desktop-dark.webp">
@@ -47,7 +49,8 @@ it was fixed, a configuration change and an image update.
 
 ### Its configuration
 
-The audit and every setting: a CI runner with the Docker socket, as root, without limits.
+The Configuration tab shows the audit and every setting. This is a CI runner that mounts the Docker socket, runs as
+root and has no limits.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/container-config-desktop-dark.webp">
@@ -60,7 +63,7 @@ The audit and every setting: a CI runner with the Docker socket, as root, withou
 
 ### Its images
 
-The images it has run, each with a pin to go back to.
+The Images tab lists every image the container has run, each with a pin to roll back to.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/container-images-desktop-dark.webp">
@@ -73,7 +76,7 @@ The images it has run, each with a pin to go back to.
 
 ## Events
 
-Everything that happened, newest first, by severity and kind.
+The events page lists everything that happened, newest first. You can filter it by severity and by kind.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/events-desktop-dark.webp">

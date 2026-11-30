@@ -1,10 +1,12 @@
 # contmon
 
-contmon watches the containers of a Docker host and tells whether they are healthy: no restart loops, no failing
-health checks, no crashes, no failed one-shots. It keeps the history of each container across its recreations
-(state changes, restarts and why, health, image updates with what to go back to, configuration changes), audits how
-each one is configured, and shows it all in a web UI that works on a phone. It only reads: it never changes a
-container.
+contmon monitors the containers on a Docker host and tells you which ones need attention. It flags restart loops,
+failing health checks, crashes and failed one-shot jobs. For every container it keeps a history that survives
+recreation: state changes, restarts and their causes, health, image updates and configuration changes. It also grades
+how securely each container is configured, and shows all of it in a web UI that works on a phone as well as on a
+desktop.
+
+contmon is read-only. It never changes a container, an image or anything else on the host.
 
 <p>
   <picture>
@@ -17,77 +19,101 @@ container.
   </picture>
 </p>
 
-Every screen, on a desktop and on a phone: [docs/screenshots.md](docs/screenshots.md).
+Screenshots of every screen are in [docs/screenshots.md](docs/screenshots.md).
 
 ## What it does
 
-**One container, however often it's recreated.** Docker Compose recreates a container under a temporary name
-(`<old id>_<name>`), image updaters under a random one, and Docker gives each a new id. contmon tracks a Compose
-container by its project and service (and replica number), any other one by its name: a recreation is the same
-container with a new Docker container, compared with the one before it.
+### Tracking containers across recreations
 
-**Events.** From Docker's events, and a full comparison when it connects and every five minutes, contmon derives:
+Docker gives a container a new ID every time it is recreated. Docker Compose creates the replacement under a
+temporary name (`<old id>_<name>`) and renames it afterwards, and image updaters often use a random name. contmon
+therefore identifies a Compose container by its project, service and replica number, and any other container by its
+name. When a container is recreated, contmon treats the new one as the same container and compares it with the one it
+replaced.
 
-- starts, exits (crashed with code N, completed, stopped on request with the signal, killed for memory);
-- automatic restarts by the restart policy, and **restart loops** (3 restarts in 10 minutes by default): one event
-  when it starts and one when it is over, not one per crash, carried across recreations;
-- health check changes, with the failing check's output;
-- **image updates**: the old and the new image's reference, id, digest, version and revision, and a *pin* of the old
-  one (`repo@sha256:…`) to go back to. The digest is kept from when the image was first seen, since updaters remove
-  the old image;
-- **configuration changes** between the old and the new container (environment, limits, mounts, capabilities, …),
-  leaving out what only the new image changed; `docker update` too;
-- a newer image of the tag a container follows pulled but not running yet;
-- removals (reported after a minute without a replacement), renames;
-- what happened while contmon wasn't watching, marked as such; that time is "not watched" on the timeline.
+### Events
 
-**Health over time.** Each container's status is kept as a timeline: the status page shows every container's last
-day, week, month or quarter as a bar of buckets (green running, amber degraded, red failing, hatched not watched),
-with its availability.
+contmon follows Docker's event stream, and compares its state with Docker in full when it connects and every five
+minutes after that. From these it records:
 
-**Services and one-shots.** A one-shot (a migration, a volume's setup) is fine once it exited with 0; a failed run is
-a problem until the next one succeeds. A container is a one-shot when its restart policy is `no`, when another
-Compose service waits for it with `condition: service_completed_successfully`, or when labeled so.
+- Starts and exits. An exit says whether the container crashed (with its exit code), completed, was stopped on
+  request (with the signal) or was killed for running out of memory.
+- Automatic restarts by the restart policy, and restart loops. By default a loop is 3 restarts within 10 minutes. A
+  loop produces one event when it starts and one when it ends, rather than one per crash, and it carries over when the
+  container is recreated.
+- Health check changes, with the output of the failing check.
+- Image updates. Each one records the reference, ID, digest, version and revision of both the old and the new image,
+  and a pin of the old image (`repo@sha256:…`) to roll back to. contmon keeps the digest from when it first saw the
+  image, because image updaters usually delete the old image.
+- Configuration changes between the old and the new container, such as the environment, limits, mounts or
+  capabilities. Changes that come only from the new image are left out. Changes made with `docker update` are
+  recorded too.
+- A newer image of a container's tag that has been pulled but isn't running yet.
+- Renames, and removals. A removal is reported after a minute if no replacement has appeared.
+- What happened while contmon wasn't running. These events are marked as seen afterwards, and the gap shows as "not
+  watched" on the timeline.
 
-**Configuration audit.** Per container, with a grade from A to F: runs as a non-root user, read-only root filesystem,
-capabilities dropped (and none of the dangerous added), `no-new-privileges`, no seccomp/AppArmor `unconfined`, no
-Docker socket, no host namespaces, no writable bind mount of a system path, memory limit, CPU and process limits,
-restart policy, health check, image pinned or following a tag, published ports, devices. The page of a container
-lists every setting: mounts, ports, networks, resources, environment (values the container sets are kept only as a
-hash: they may be secrets), labels.
+### Health over time
+
+contmon keeps each container's status as a timeline. The status page shows the last day, week, month or quarter of
+every container as a row of bars: green for running, amber for degraded, red for failing, and hatched for time
+contmon wasn't watching. Each row also shows the container's availability over that period.
+
+### Services and one-shots
+
+A one-shot is a container that runs to completion, such as a database migration or a job that prepares a volume. It
+is healthy once it has exited with code 0, and a failed run counts as a problem until the next run succeeds. contmon
+treats a container as a one-shot if its restart policy is `no`, if another Compose service waits for it with
+`condition: service_completed_successfully`, or if a label says so.
+
+### Configuration audit
+
+Each container gets a grade from A to F. The audit checks whether the container:
+
+- runs as a non-root user and has a read-only root filesystem;
+- drops capabilities, adds none of the dangerous ones, and sets `no-new-privileges`;
+- keeps seccomp and AppArmor enabled (not `unconfined`);
+- doesn't mount the Docker socket, share the host's namespaces, or have a writable bind mount of a system path;
+- has memory, CPU and process limits, a restart policy and a health check;
+- uses an image pinned to a digest or follows a tag;
+- publishes ports or uses devices.
+
+A container's page also lists all of its settings: mounts, ports, networks, resources, environment variables and
+labels. contmon stores only a hash of the environment values a container sets, since they may be secrets.
 
 ## Labels
 
 | Label | |
 | --- | --- |
-| `contmon.role=oneshot` / `service` | One-shot or service, when the guess is wrong. `healthmon.role=task` is read as `oneshot`. |
-| `contmon.ignore=true` | Not tracked. |
+| `contmon.role=oneshot` or `contmon.role=service` | Sets whether the container is a one-shot or a service, when contmon guesses wrong. `healthmon.role=task` is read as `oneshot`. |
+| `contmon.ignore=true` | contmon doesn't track the container. |
 
 ## Configuration
 
-A TOML file (`--config <file>` or `CONTMON_CONFIG`), then environment variables, which win. Everything is optional.
+contmon reads an optional TOML file, given with `--config <file>` or `CONTMON_CONFIG`. Environment variables
+override the file. Every setting has a default.
 
 | Setting | Variable | Default | |
 | --- | --- | --- | --- |
-| `listen` | `CONTMON_LISTEN` | `0.0.0.0:8080` | Where the UI is served. |
-| `database` | `CONTMON_DATABASE` | `/data/contmon.db` | The SQLite database. |
-| `docker_host` | `CONTMON_DOCKER_HOST`, `DOCKER_HOST` | `unix:///var/run/docker.sock` | `unix:///path` or `tcp://host:port`. |
-| `retention` | `CONTMON_RETENTION` | `400d` | How long events and the timeline are kept. |
-| `log_format` | `CONTMON_LOG_FORMAT` | `text` | `text` or `json`. `RUST_LOG` sets the levels. |
-| `health.loop_restarts` | | `3` | This many automatic restarts… |
-| `health.loop_window` | | `10m` | …within this long are a restart loop. |
-| `health.loop_heal` | | `10m` | A loop is over after this long without a restart. |
-| `health.starting_grace` | | `5m` | Still starting (health check not passed) after this long is a problem. |
-| `health.archive_after` | | `7d` | Containers removed this long ago are hidden (still shown on request). |
+| `listen` | `CONTMON_LISTEN` | `0.0.0.0:8080` | The address the UI is served on. |
+| `database` | `CONTMON_DATABASE` | `/data/contmon.db` | The path of the SQLite database. |
+| `docker_host` | `CONTMON_DOCKER_HOST`, `DOCKER_HOST` | `unix:///var/run/docker.sock` | How to reach Docker: `unix:///path` or `tcp://host:port`. |
+| `retention` | `CONTMON_RETENTION` | `400d` | How long events and timelines are kept. |
+| `log_format` | `CONTMON_LOG_FORMAT` | `text` | `text` or `json`. `RUST_LOG` sets the log levels. |
+| `health.loop_restarts` | | `3` | How many automatic restarts make a restart loop… |
+| `health.loop_window` | | `10m` | …when they happen within this period. |
+| `health.loop_heal` | | `10m` | A loop ends after this long without a restart. |
+| `health.starting_grace` | | `5m` | A container still starting after this long (its health check hasn't passed yet) is a problem. |
+| `health.archive_after` | | `7d` | Containers removed this long ago are hidden unless you ask for them. |
 
-Durations are `90s`, `10m`, `2h`, `7d`.
+Durations are written like `90s`, `10m`, `2h` or `7d`.
 
 ## Docker access
 
-contmon makes only these requests, all `GET`: `/_ping`, `/version`, `/info`, `/events`, `/containers/json`,
-`/containers/{id}/json` and `/images/{name}/json`. Give it a socket proxy that allows those and nothing else rather
-than the Docker socket itself, which is root on the host. With
-[wollomatic/socket-proxy](https://github.com/wollomatic/socket-proxy):
+contmon makes only these requests, all of them `GET`: `/_ping`, `/version`, `/info`, `/events`, `/containers/json`,
+`/containers/{id}/json` and `/images/{name}/json`. Access to the Docker socket is root access to the host, so give
+contmon a socket proxy that allows these requests and nothing else. With
+[wollomatic/socket-proxy](https://github.com/wollomatic/socket-proxy), the rule is:
 
 ```yaml
 SP_ALLOW_GET: '(/v1\.[0-9]+)?(/_ping|/version|/info|/events|/containers/json|/containers/[a-zA-Z0-9][a-zA-Z0-9_.-]*/json|/images/.+/json)'
@@ -145,16 +171,18 @@ volumes:
   contmon-data:
 ```
 
-The UI has no authentication of its own: put it behind a reverse proxy that has (it checks that a WebSocket's
-`Origin` matches its `Host` or `X-Forwarded-Host`). The image's `HEALTHCHECK` runs `contmon healthcheck`.
+The UI has no authentication of its own, so put it behind a reverse proxy that provides it. contmon accepts a
+WebSocket only if its `Origin` matches the `Host` or `X-Forwarded-Host` header. The image's `HEALTHCHECK` runs
+`contmon healthcheck`.
 
-The image is `ghcr.io/nikarh/contmon`: `X.Y.Z`, `X.Y` and `latest` for releases, `main` (and `sha-<commit>`) for the
-newest build of `main`.
+Images are published to `ghcr.io/nikarh/contmon`. Releases are tagged `X.Y.Z`, `X.Y` and `latest`, and the newest
+build of `main` is tagged `main` and `sha-<commit>`.
 
 ### Without Docker
 
-Every [release](https://github.com/nikarh/contmon/releases) has the static binary for x86_64 Linux (no dependencies),
-and the `latest` pre-release has the newest build of `main`. `SHA256SUMS.asc` signs the checksums of the files:
+Every [release](https://github.com/nikarh/contmon/releases) includes a static binary for x86_64 Linux with no
+dependencies, and the `latest` pre-release has the newest build of `main`. `SHA256SUMS.asc` is a signature of the
+checksums, so you can verify a download:
 
 ```sh
 base=https://github.com/nikarh/contmon/releases/latest/download
@@ -164,19 +192,21 @@ gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
 ```
 
-The signing key is "contmon releases", `0713017E40A7EAB192F21513721DD30CD2484D59`. How releases are made:
-[docs/releasing.md](docs/releasing.md).
+The signing key is "contmon releases", `0713017E40A7EAB192F21513721DD30CD2484D59`.
+[docs/releasing.md](docs/releasing.md) describes how releases are made.
 
 ## Development
 
-[mise](https://mise.jdx.dev) installs the tools and runs the tasks (`mise tasks` lists them):
+[mise](https://mise.jdx.dev) installs the tools and runs the tasks; `mise tasks` lists them all. The ones you'll use
+most:
 
-- `mise run dev`: contmon against this machine's Docker (read only) and the UI with hot reload at
+- `mise run dev` runs contmon against this machine's Docker (read-only) and serves the UI with hot reload at
   http://localhost:5173.
-- `mise run check`: formatting, clippy, oxlint, the type check, tests, cargo-deny, generated files up to date.
-- `mise run e2e`: the end-to-end scenarios in a VM (see [e2e/README.md](e2e/README.md)).
-- `mise run screenshots`: the screenshots in `docs/screenshots/`, of a demo run in the same VM.
-- `mise run build`, `mise run docker`.
+- `mise run check` runs the format checks, clippy, oxlint, the type check, the tests and cargo-deny, and checks that
+  the generated files are up to date.
+- `mise run e2e` runs the end-to-end scenarios in a VM (see [e2e/README.md](e2e/README.md)).
+- `mise run screenshots` retakes the screenshots in `docs/screenshots/` from a demo that runs in the same VM.
+- `mise run build` builds the binary, and `mise run docker` builds the image.
 
 ## License
 
