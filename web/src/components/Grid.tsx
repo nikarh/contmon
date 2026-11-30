@@ -46,7 +46,7 @@ const gridTheme = themeQuartz.withParams({
 const phoneGridTheme = gridTheme.withParams({ spacing: gridSpacing('phone') })
 
 /** A grid of rows that are all at hand, sortable by its headers. On a phone every column stays and the grid scrolls
- * sideways. It takes the height its parent (a `.fill` screen) has left. */
+ * sideways. It is a screen tall (see Grid.module.css). */
 export function Grid<T>({
   rows,
   columns,

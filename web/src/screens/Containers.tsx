@@ -1,4 +1,4 @@
-import { Checkbox, SegmentedControl, TextInput } from '@mantine/core'
+import { Chip, SegmentedControl, TextInput } from '@mantine/core'
 import { IconSearch } from '@tabler/icons-react'
 import type { ICellRendererParams } from 'ag-grid-community'
 import { useState } from 'react'
@@ -14,12 +14,13 @@ import { oneOf } from '../lib/oneOf'
 import { navigate } from '../lib/router'
 import { useNow } from '../lib/useNow'
 import classes from './Containers.module.css'
-import { cx } from '../lib/cx'
 
 type Show = 'all' | 'service' | 'oneshot' | 'problems'
 const SHOWS: Show[] = ['all', 'service', 'oneshot', 'problems']
 
 type Cell = ICellRendererParams<ContainerRow>
+
+const GRADE_RANK: Partial<Record<string, number>> = { A: 5, B: 4, C: 3, D: 2, F: 1 }
 
 const DIM = classes.dim ?? ''
 const NOTICE = classes.notice ?? ''
@@ -127,7 +128,9 @@ function columns(now: number): Column<ContainerRow>[] {
     {
       headerName: 'Grade',
       colId: 'grade',
-      valueGetter: ({ data }) => data?.score ?? -1,
+      // By the grade, then the score: a failed check caps the grade, so a D may score more than a B.
+      valueGetter: ({ data }) =>
+        data?.grade == null ? -1 : (GRADE_RANK[data.grade] ?? 0) * 1000 + (data.score ?? 0),
       fits: ['Grade'],
       headerTooltip: 'How well it is configured: user, read-only, capabilities, limits, mounts, …',
       cellRenderer: ({ data }: Cell) =>
@@ -214,17 +217,30 @@ export function ContainersScreen() {
   )
   const archivedCount = (containers.data ?? []).filter((c) => c.archived).length
   return (
-    <div className={cx('fill', classes.screen)}>
+    <div className={classes.screen}>
       <div className={classes.filters}>
-        <TextInput
-          className={classes.search}
-          placeholder="Search names, images, statuses"
-          leftSection={<IconSearch size={16} />}
-          value={search}
-          onChange={(e) => {
-            setSearch(e.currentTarget.value)
-          }}
-        />
+        <div className={classes.searchRow}>
+          <TextInput
+            className={classes.search}
+            placeholder="Search names, images, statuses"
+            leftSection={<IconSearch size={16} />}
+            value={search}
+            onChange={(e) => {
+              setSearch(e.currentTarget.value)
+            }}
+          />
+          {archivedCount > 0 && (
+            <Chip
+              className={classes.archived}
+              checked={archived}
+              onChange={setArchived}
+              variant="outline"
+              title="Containers removed long ago"
+            >
+              Removed {archivedCount}
+            </Chip>
+          )}
+        </div>
         <SegmentedControl
           className={classes.show}
           value={show}
@@ -238,15 +254,6 @@ export function ContainersScreen() {
             { value: 'problems', label: 'Problems' },
           ]}
         />
-        {archivedCount > 0 && (
-          <Checkbox
-            label={`Removed long ago (${String(archivedCount)})`}
-            checked={archived}
-            onChange={(e) => {
-              setArchived(e.currentTarget.checked)
-            }}
-          />
-        )}
       </div>
       <Grid
         rows={sorted}
