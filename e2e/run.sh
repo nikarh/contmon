@@ -8,8 +8,9 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-case "${1:-scenarios}" in
-  scenarios | demo) script="$1.sh" ;;
+mode=${1:-scenarios}
+case "${mode}" in
+  scenarios | demo) script="${mode}.sh" ;;
   *) echo "usage: e2e/run.sh [scenarios|demo]" >&2 && exit 1 ;;
 esac
 TARGET=x86_64-unknown-linux-musl
@@ -35,7 +36,7 @@ wait "${vm_up}"
 
 log "copying into the VM"
 "${vm}" ssh 'sudo rm -rf /opt/contmon && sudo mkdir -p /opt/contmon/compose && sudo chown -R debian /opt/contmon'
-tar -C . -cf - e2e/scenarios.sh e2e/demo.sh e2e/rpc.py e2e/compose e2e/demo |
+tar -C . -cf - e2e/scenarios.sh e2e/demo.sh e2e/rpc.py e2e/ntfy.py e2e/compose e2e/demo |
   "${vm}" ssh 'tar -C /opt/contmon --strip-components=1 -xf -'
 "${vm}" put "target/${TARGET}/e2e/contmon" /opt/contmon/contmon
 "${vm}" ssh "chmod +x /opt/contmon/contmon /opt/contmon/${script}"
