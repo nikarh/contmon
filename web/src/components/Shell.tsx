@@ -62,7 +62,7 @@ export function Shell({ screen, children }: { screen: Screen; children: ReactNod
             <span className={classes.brandMark}>
               <Logo />
             </span>
-            contmon
+            Contmon
           </a>
           <nav className={classes.nav} aria-label="Main">
             {TABS.map(({ screen: s, label, icon: Icon }) => (
@@ -96,7 +96,7 @@ export function Shell({ screen, children }: { screen: Screen; children: ReactNod
         {offline && <ConnectionBanner connection={connection} />}
         {!offline && docker?.connected === false && (
           <div className={classes.dockerDown} role="alert">
-            contmon can&apos;t reach Docker{docker.error === null ? '' : `: ${docker.error}`}. What
+            Contmon can&apos;t reach Docker{docker.error === null ? '' : `: ${docker.error}`}. What
             is shown is from before.
           </div>
         )}

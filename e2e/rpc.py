@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Calls one method of contmon's WebSocket RPC and prints the result as JSON (exit status 1 on an error).
+"""Calls one method of Contmon's WebSocket RPC and prints the result as JSON (exit status 1 on an error).
 
     rpc.py [--url ws://127.0.0.1:8080/api/ws] [-H 'Name: value']... <method> [<params as JSON>]
 

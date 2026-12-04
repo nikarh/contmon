@@ -132,7 +132,7 @@ impl Shared {
         }
     }
 
-    /// Nothing is known from `at` on: contmon wasn't running, or Docker can't be reached.
+    /// Nothing is known from `at` on: Contmon wasn't running, or Docker can't be reached.
     pub async fn unknown_since(&self, at: i64) {
         let (writes, slots) = {
             let Ok(mut state) = self.state.write() else {
@@ -222,7 +222,7 @@ pub fn materialize(state: &mut State, fx: Vec<Effect>) -> (Vec<Write>, Vec<i64>)
     (writes, slots)
 }
 
-/// Follows Docker for as long as contmon runs, reconnecting with a backoff.
+/// Follows Docker for as long as Contmon runs, reconnecting with a backoff.
 pub async fn run(shared: Arc<Shared>, docker: Docker) {
     let mut backoff = Duration::from_secs(1);
     loop {

@@ -95,7 +95,7 @@ declare global {
   }
 }
 
-/** Asks contmon for its larger messages compressed (see src/api.rs), where the browser can
+/** Asks Contmon for its larger messages compressed (see src/api.rs), where the browser can
  * inflate them. index.html opens its early socket with the same. */
 export const PROTOCOLS = typeof DecompressionStream === 'function' ? ['contmon.deflate'] : []
 
@@ -161,7 +161,7 @@ export class RpcClient {
       this.startGrace()
       this.retry()
     })
-    // A reload or leaving the page closes the socket with a proper close, at once: contmon and the proxies in
+    // A reload or leaving the page closes the socket with a proper close, at once: Contmon and the proxies in
     // between let go of it now, instead of when they notice that the connection is gone.
     window.addEventListener('pagehide', () => {
       this.leaving = true
@@ -234,7 +234,7 @@ export class RpcClient {
     void this.reconnect()
   }
 
-  /** Opens a new WebSocket once plain HTTP shows contmon answers; until then asks again, backing off.
+  /** Opens a new WebSocket once plain HTTP shows Contmon answers; until then asks again, backing off.
    *
    * A WebSocket that fails makes Firefox hold back the next ones to the same address, longer after each failure (up
    * to a minute) and in every tab: a page left open while the session expired would otherwise retry into 401s, and
@@ -303,7 +303,7 @@ export class RpcClient {
       this.inbox = this.inbox
         .then(() => this.read(data))
         .catch((error: unknown) => {
-          console.error('A message from contmon could not be read', error)
+          console.error('A message from Contmon could not be read', error)
         })
         .finally(() => {
           this.inflating -= 1
@@ -337,7 +337,7 @@ export class RpcClient {
         if (queued.has(id)) continue
         this.pending.delete(id)
         if (!this.subscriptions.has(id)) {
-          p.reject(new RpcError('disconnected', 'The connection to contmon was lost'))
+          p.reject(new RpcError('disconnected', 'The connection to Contmon was lost'))
         }
       }
       this.retryTimer = window.setTimeout(() => {

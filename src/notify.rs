@@ -2,7 +2,7 @@
 //! crash, an OOM kill, a restart loop, a failing health check), optionally when it is over.
 //!
 //! Alerts come from the events the state derives ([`crate::state`]) once they are saved: what was known before
-//! contmon restarted isn't derived again, so it isn't sent again. The monitor hands them over without waiting; a
+//! Contmon restarted isn't derived again, so it isn't sent again. The monitor hands them over without waiting; a
 //! task of their own coalesces them (one notification per alert of a container in [`Settings::cooldown`], what
 //! happens meanwhile summed up after it) and another sends them, retrying for a while.
 
@@ -247,7 +247,7 @@ pub struct Settings {
     pub server: Server,
     pub topic: String,
     pub token: Option<String>,
-    /// contmon's address, without a trailing slash.
+    /// Contmon's address, without a trailing slash.
     pub link: Option<String>,
     pub cooldown: i64,
     pub exclude: Vec<String>,
@@ -351,7 +351,7 @@ pub fn notice(
         }
     }
     if data.get("missed").and_then(Value::as_bool) == Some(true) {
-        lines.push("Found afterwards: contmon wasn't watching when it happened".to_owned());
+        lines.push("Found afterwards: Contmon wasn't watching when it happened".to_owned());
     }
     if !host.is_empty() {
         lines.push(format!("Host: {host}"));
@@ -404,7 +404,7 @@ impl Limiter {
         let key = (notice.slot, family);
         if notice.alert.recovery() {
             let Some(entry) = self.entries.get_mut(&key) else {
-                // Nothing known of the failure (contmon restarted since): the event says whether it was one.
+                // Nothing known of the failure (Contmon restarted since): the event says whether it was one.
                 return notice.recovers.then_some(notice);
             };
             notice.flapped = entry.pending.take().map_or(0, |p| p.repeated);

@@ -1,4 +1,4 @@
-//! What the Docker API returns (only the fields contmon reads) and what contmon keeps of it: a container's
+//! What the Docker API returns (only the fields Contmon reads) and what Contmon keeps of it: a container's
 //! configuration as a [`Snapshot`], comparable across recreations.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -365,7 +365,7 @@ pub struct ImageInspect {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// What contmon keeps
+// What Contmon keeps
 
 /// The parts of an image's configuration a container inherits unless it sets them itself: what a recreation with
 /// a new image may change without the container's own configuration changing.

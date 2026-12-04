@@ -1,4 +1,4 @@
-# contmon behind a socket proxy that allows only what it reads, both hardened: as it is meant to run.
+# Contmon behind a socket proxy that allows only what it reads, both hardened: as it is meant to run.
 name: monitoring
 
 x-hardened: &hardened

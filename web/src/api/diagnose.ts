@@ -1,14 +1,14 @@
 // Why the WebSocket fails. A browser doesn't tell a page why a WebSocket handshake failed, so after one does the UI
-// asks over plain HTTP: contmon answers `api/health` itself.
+// asks over plain HTTP: Contmon answers `api/health` itself.
 
 export type Problem =
-  /** Plain HTTP reaches contmon, yet the WebSocket fails. */
+  /** Plain HTTP reaches Contmon, yet the WebSocket fails. */
   | { kind: 'answers' }
-  /** Something in front of contmon answered with an error status. */
+  /** Something in front of Contmon answered with an error status. */
   | { kind: 'gateway'; status: number }
   /** The authenticating proxy in front wants a sign-in: it redirected, or answered 401. */
   | { kind: 'signin' }
-  /** Something answered that isn't contmon. */
+  /** Something answered that isn't Contmon. */
   | { kind: 'foreign' }
   /** Nothing answers at all. */
   | { kind: 'server' }

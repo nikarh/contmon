@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# The end-to-end scenarios: runs in the VM as root (e2e/run.sh copies everything to /opt/contmon). contmon runs as
+# The end-to-end scenarios: runs in the VM as root (e2e/run.sh copies everything to /opt/contmon). Contmon runs as
 # its image, read-only, without capabilities, behind a socket proxy that allows only the calls it makes; the
 # containers it watches are a Compose project (compose/site.yaml) and a few plain ones, driven through what Docker,
-# Compose and an image updater do, while the checks read what contmon says through its RPC.
+# Compose and an image updater do, while the checks read what Contmon says through its RPC.
 set -euo pipefail
 cd /opt/contmon
 
@@ -36,7 +36,7 @@ check() { # <what> <seconds> <command...>
     log "FAILED: ${what}"
     log "the containers:"
     ${RPC} containers.list | jq -c '.[] | {name, status, condition, issues: [.issues[].title]}' >&2 || true
-    log "contmon's log:"
+    log "Contmon's log:"
     docker logs --tail 40 contmon >&2 || true
     exit 1
   fi
@@ -106,10 +106,10 @@ trap 'kill ${ntfy_pid} 2>/dev/null || true' EXIT
 export CONTMON_NOTIFY_URL=http://host.docker.internal:8099 CONTMON_NOTIFY_TOKEN=tk_e2e
 export CONTMON_NOTIFY_LINK=https://contmon.example.org
 
-log "starting contmon behind the socket proxy"
+log "starting Contmon behind the socket proxy"
 "${MONITORING[@]}" up -d --quiet-pull 2>/dev/null
-check "contmon answers and follows Docker" 60 bash -c "curl -fsS http://127.0.0.1:8080/api/health | jq -e .docker"
-check "contmon runs as nobody, read-only, without capabilities" 5 \
+check "Contmon answers and follows Docker" 60 bash -c "curl -fsS http://127.0.0.1:8080/api/health | jq -e .docker"
+check "Contmon runs as nobody, read-only, without capabilities" 5 \
   bash -c "docker inspect contmon | jq -e '.[0] | .Config.User == \"65534:65534\" and .HostConfig.ReadonlyRootfs and .HostConfig.CapDrop == [\"ALL\"]'"
 check "contmon's own row" 10 is contmon '.status == "running" and .role == "service"'
 check "the UI is served" 5 bash -c "curl -fsS http://127.0.0.1:8080/ | grep -q '<div id=\"root\">'"
@@ -200,14 +200,14 @@ log "an update in place"
 docker update --memory 64m --memory-swap 64m web >/dev/null
 check "is a configuration change" 30 has_event web configChanged '.data.changes | map(.path) | index("memory")'
 
-log "what happens while contmon is stopped"
+log "what happens while Contmon is stopped"
 "${MONITORING[@]}" stop contmon 2>/dev/null
 sent_before=$(notifications | wc -l)
 docker stop -t 1 flaky >/dev/null
 docker run -d --name newcomer alpine:3 sleep 100000 >/dev/null
 docker rm -f oomer >/dev/null
 "${MONITORING[@]}" start contmon 2>/dev/null
-check "contmon is back" 60 bash -c "curl -fsS http://127.0.0.1:8080/api/health | jq -e .docker"
+check "Contmon is back" 60 bash -c "curl -fsS http://127.0.0.1:8080/api/health | jq -e .docker"
 check "the stop it missed" 30 has_event flaky exited '.data.missed == true'
 check "the container it missed the creation of" 10 has_event newcomer created '.data.missed == true'
 check "the container removed meanwhile" 10 is oomer '.status == "absent"'
@@ -222,11 +222,11 @@ check "every tracked container has a row" 10 bash -c "
 check "the looping crasher is red on it" 5 bash -c "
   ${RPC} timeline.get '{\"range\":\"24h\"}' | jq -e --argjson id \$(row crasher | jq .id) '.rows[] | select(.container == \$id) | .buckets | index(\"bad\")'"
 
-log "the socket proxy refused nothing contmon asked"
+log "the socket proxy refused nothing Contmon asked"
 check "no blocked request in the proxy's log" 5 bash -c "! docker logs socket-proxy 2>&1 | grep -i 'blocked'"
 
 log "memory"
 mem=$(docker stats --no-stream --format '{{.MemUsage}}' contmon | cut -d/ -f1)
-log "contmon uses ${mem}"
+log "Contmon uses ${mem}"
 
 log "all ${passed} checks passed"

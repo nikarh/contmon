@@ -16,7 +16,7 @@ mod assets {
     include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 }
 
-const PLACEHOLDER: &str = "<!doctype html><title>contmon</title><p>The frontend wasn't built into this binary: \
+const PLACEHOLDER: &str = "<!doctype html><title>Contmon</title><p>The frontend wasn't built into this binary: \
     run <code>mise run web:build</code> and build again.";
 
 static PLACEHOLDER_ASSET: Asset = Asset {

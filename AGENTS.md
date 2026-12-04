@@ -9,7 +9,7 @@ conditions, and what changed. Never frame them around a particular deployment, s
 carry over its details: its addresses, domains, host names, user names or what runs where. Test data uses
 documentation addresses (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24, 2001:db8::/32) and example domains.
 
-contmon only reads: it never changes a container, an image or anything else on the Docker host. It must keep
+Contmon only reads: it never changes a container, an image or anything else on the Docker host. It must keep
 working behind a socket proxy that allows only `GET` of `/_ping`, `/version`, `/info`, `/events`,
 `/containers/json`, `/containers/{id}/json` and `/images/{name}/json`.
 

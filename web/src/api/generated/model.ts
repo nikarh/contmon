@@ -75,7 +75,7 @@ name: string,
 containerId: string | null, ts: number, kind: Kind, severity: Severity, message: string, 
 /**
  * Depends on the kind: `old`/`new` images of `imageUpdated`, `changes` of `configChanged`, `exitCode` of
- * `exited`, ...; `missed` when it happened while contmon wasn't watching.
+ * `exited`, ...; `missed` when it happened while Contmon wasn't watching.
  */
 data: Record<string, unknown> | null, };
 

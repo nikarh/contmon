@@ -1,12 +1,12 @@
-# contmon
+# Contmon
 
-contmon monitors the containers on a Docker host and tells you which ones need attention. It flags restart loops,
+Contmon monitors the containers on a Docker host and tells you which ones need attention. It flags restart loops,
 failing health checks, crashes and failed one-shot jobs. For every container it keeps a history that survives
 recreation: state changes, restarts and their causes, health, image updates and configuration changes. It also grades
 how securely each container is configured, and shows all of it in a web UI that works on a phone as well as on a
 desktop.
 
-contmon is read-only. It never changes a container, an image or anything else on the host.
+Contmon is read-only. It never changes a container, an image or anything else on the host.
 
 <p>
   <picture>
@@ -26,14 +26,14 @@ Screenshots of every screen are in [docs/screenshots.md](docs/screenshots.md).
 ### Tracking containers across recreations
 
 Docker gives a container a new ID every time it is recreated. Docker Compose creates the replacement under a
-temporary name (`<old id>_<name>`) and renames it afterwards, and image updaters often use a random name. contmon
+temporary name (`<old id>_<name>`) and renames it afterwards, and image updaters often use a random name. Contmon
 therefore identifies a Compose container by its project, service and replica number, and any other container by its
-name. When a container is recreated, contmon treats the new one as the same container and compares it with the one it
+name. When a container is recreated, Contmon treats the new one as the same container and compares it with the one it
 replaced.
 
 ### Events
 
-contmon follows Docker's event stream, and compares its state with Docker in full when it connects and every five
+Contmon follows Docker's event stream, and compares its state with Docker in full when it connects and every five
 minutes after that. From these it records:
 
 - Starts and exits. An exit says whether the container crashed (with its exit code), completed, was stopped on
@@ -44,24 +44,24 @@ minutes after that. From these it records:
 - Health check changes, with the output of the failing check, and a start whose health check still hasn't passed
   after `health.starting_grace`.
 - Image updates. Each one records the reference, ID, digest, version and revision of both the old and the new image,
-  and a pin of the old image (`repo@sha256:…`) to roll back to. contmon keeps the digest from when it first saw the
+  and a pin of the old image (`repo@sha256:…`) to roll back to. Contmon keeps the digest from when it first saw the
   image, because image updaters usually delete the old image.
 - Configuration changes between the old and the new container, such as the environment, limits, mounts or
   capabilities. Changes that come only from the new image are left out. Changes made with `docker update` are
   recorded too.
 - A newer image of a container's tag that has been pulled but isn't running yet.
 - Renames, and removals. A removal is reported after a minute if no replacement has appeared.
-- What happened while contmon wasn't running. These events are marked as seen afterwards, and the gap shows as "not
+- What happened while Contmon wasn't running. These events are marked as seen afterwards, and the gap shows as "not
   watched" on the timeline.
 
 ### Notifications
 
-contmon can send push notifications through an [ntfy](https://ntfy.sh) server, your own or a public one. Set
+Contmon can send push notifications through an [ntfy](https://ntfy.sh) server, your own or a public one. Set
 `notify.url` to turn them on. It sends a notification when:
 
 | Alert | Sent when | Priority |
 | --- | --- | --- |
-| `crash` | A service exits without being asked to (with a non-zero code, or with 0 when it should keep running), is killed by a SIGKILL nobody sent, or a one-shot fails. Restarts that happened while contmon wasn't watching count too. | high |
+| `crash` | A service exits without being asked to (with a non-zero code, or with 0 when it should keep running), is killed by a SIGKILL nobody sent, or a one-shot fails. Restarts that happened while Contmon wasn't watching count too. | high |
 | `oom` | A container is killed for running out of memory. | high |
 | `loop` | A restart loop starts. | high |
 | `unhealthy` | A health check starts failing. The notification includes the check's output. | high |
@@ -80,7 +80,7 @@ as one notification at the end of it, which says how many there were. A recovery
 only for a failure that was notified, so a health check that keeps flapping sends at most two notifications per
 cooldown.
 
-contmon sends a notification only for an event it records for the first time. After a restart it doesn't notify
+Contmon sends a notification only for an event it records for the first time. After a restart it doesn't notify
 about failures it already knew of, but it does notify about the ones that happened while it wasn't running. The
 monitor never waits for ntfy: notifications are queued, and one that can't be delivered is retried for ten minutes
 and then dropped with a warning in the log.
@@ -89,14 +89,14 @@ and then dropped with a warning in the log.
 
 ### Health over time
 
-contmon keeps each container's status as a timeline. The status page shows the last day, week, month or quarter of
+Contmon keeps each container's status as a timeline. The status page shows the last day, week, month or quarter of
 every container as a row of bars: green for running, amber for degraded, red for failing, and hatched for time
-contmon wasn't watching. Each row also shows the container's availability over that period.
+Contmon wasn't watching. Each row also shows the container's availability over that period.
 
 ### Services and one-shots
 
 A one-shot is a container that runs to completion, such as a database migration or a job that prepares a volume. It
-is healthy once it has exited with code 0, and a failed run counts as a problem until the next run succeeds. contmon
+is healthy once it has exited with code 0, and a failed run counts as a problem until the next run succeeds. Contmon
 treats a container as a one-shot if its restart policy is `no`, if another Compose service waits for it with
 `condition: service_completed_successfully`, or if a label says so.
 
@@ -113,19 +113,19 @@ Each container gets a grade from A to F. The audit checks whether the container:
 - publishes ports or uses devices.
 
 A container's page also lists all of its settings: mounts, ports, networks, resources, environment variables and
-labels. contmon stores only a hash of the environment values a container sets, since they may be secrets.
+labels. Contmon stores only a hash of the environment values a container sets, since they may be secrets.
 
 ## Labels
 
 | Label | |
 | --- | --- |
-| `contmon.role=oneshot` or `contmon.role=service` | Sets whether the container is a one-shot or a service, when contmon guesses wrong. |
-| `contmon.ignore=true` | contmon doesn't track the container. |
-| `contmon.notify=false` | contmon tracks the container but sends no notifications about it. |
+| `contmon.role=oneshot` or `contmon.role=service` | Sets whether the container is a one-shot or a service, when Contmon guesses wrong. |
+| `contmon.ignore=true` | Contmon doesn't track the container. |
+| `contmon.notify=false` | Contmon tracks the container but sends no notifications about it. |
 
 ## Configuration
 
-contmon reads an optional TOML file, given with `--config <file>` or `CONTMON_CONFIG`. Environment variables
+Contmon reads an optional TOML file, given with `--config <file>` or `CONTMON_CONFIG`. Environment variables
 override the file. Every setting has a default.
 
 | Setting | Variable | Default | |
@@ -145,7 +145,7 @@ override the file. Every setting has a default.
 | `notify.topic` | `CONTMON_NOTIFY_TOPIC` | `contmon` | The topic to publish to. |
 | `notify.token` | `CONTMON_NOTIFY_TOKEN` | | An ntfy access token, sent as `Authorization: Bearer <token>`. |
 | `notify.token_file` | `CONTMON_NOTIFY_TOKEN_FILE` | | A file that holds the token, such as a Docker secret. It is read once at start. `notify.token` takes precedence. |
-| `notify.link` | `CONTMON_NOTIFY_LINK` | | contmon's own URL, such as `https://contmon.example.org`. Notifications then link to the container's page. |
+| `notify.link` | `CONTMON_NOTIFY_LINK` | | Contmon's own URL, such as `https://contmon.example.org`. Notifications then link to the container's page. |
 | `notify.cooldown` | `CONTMON_NOTIFY_COOLDOWN` | `10m` | How often the same alert is sent for one container at most. |
 | `notify.exclude` | `CONTMON_NOTIFY_EXCLUDE` | | Containers to send no notifications about: their names, or `project/service` for Compose services. The variable takes a comma-separated list. |
 | `notify.alerts.<alert>` | `CONTMON_NOTIFY_ALERTS` | see [Notifications](#notifications) | `off`, `on`, or the alert's ntfy priority: `min`, `low`, `default`, `high`, `urgent`, or `1` to `5`. `on` uses the alert's own priority, which is `low` for `healthy` and `loop_ended` and `default` for `removed`. The variable takes a comma-separated list, such as `crash=urgent,healthy=on`, and adds to the file's. |
@@ -170,9 +170,9 @@ healthy = "on"
 
 ## Docker access
 
-contmon makes only these requests, all of them `GET`: `/_ping`, `/version`, `/info`, `/events`, `/containers/json`,
+Contmon makes only these requests, all of them `GET`: `/_ping`, `/version`, `/info`, `/events`, `/containers/json`,
 `/containers/{id}/json` and `/images/{name}/json`. Access to the Docker socket is root access to the host, so give
-contmon a socket proxy that allows these requests and nothing else. With
+Contmon a socket proxy that allows these requests and nothing else. With
 [wollomatic/socket-proxy](https://github.com/wollomatic/socket-proxy), the rule is:
 
 ```yaml
@@ -231,7 +231,7 @@ volumes:
   contmon-data:
 ```
 
-The UI has no authentication of its own, so put it behind a reverse proxy that provides it. contmon accepts a
+The UI has no authentication of its own, so put it behind a reverse proxy that provides it. Contmon accepts a
 WebSocket only if its `Origin` matches the `Host` or `X-Forwarded-Host` header. The image's `HEALTHCHECK` runs
 `contmon healthcheck`.
 
@@ -260,7 +260,7 @@ The signing key is "contmon releases", `0713017E40A7EAB192F21513721DD30CD2484D59
 [mise](https://mise.jdx.dev) installs the tools and runs the tasks; `mise tasks` lists them all. The ones you'll use
 most:
 
-- `mise run dev` runs contmon against this machine's Docker (read-only) and serves the UI with hot reload at
+- `mise run dev` runs Contmon against this machine's Docker (read-only) and serves the UI with hot reload at
   http://localhost:5173.
 - `mise run check` runs the format checks, clippy, oxlint, the type check, the tests and cargo-deny, and checks that
   the generated files are up to date.

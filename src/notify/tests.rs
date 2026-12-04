@@ -265,7 +265,7 @@ fn notices_of_what_was_found_afterwards_or_is_off() {
         n.lines,
         [
             "Exited with code 3",
-            "Found afterwards: contmon wasn't watching when it happened"
+            "Found afterwards: Contmon wasn't watching when it happened"
         ]
     );
 
@@ -397,7 +397,7 @@ fn flapping_health_check() {
 fn recoveries_of_what_was_told() {
     let mut l = Limiter::new(10 * MIN);
     // A passed health check after a normal start isn't news; a recovery the event vouches for is, even when the
-    // failure was told before contmon restarted.
+    // failure was told before Contmon restarted.
     let mut healthy = notice_of(Alert::Healthy, 1);
     healthy.recovers = false;
     assert_eq!(l.offer(healthy.clone(), 0), None);

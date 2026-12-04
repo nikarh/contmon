@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 
 import { oneOf } from './oneOf'
 
-// A minimal hash router: contmon serves one page, and the hash survives reverse proxies and path prefixes.
+// A minimal hash router: Contmon serves one page, and the hash survives reverse proxies and path prefixes.
 
 export type Screen = 'status' | 'containers' | 'container' | 'events'
 

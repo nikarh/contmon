@@ -21,17 +21,17 @@ function describe({ problem, failures, lostAt }: Connection): Description {
   switch (problem?.kind) {
     case undefined:
       return {
-        title: lost ? 'The connection to contmon was lost' : "Can't connect to contmon",
+        title: lost ? 'The connection to Contmon was lost' : "Can't connect to Contmon",
         hint: 'Finding out why…',
       }
     case 'answers':
-      // Right after a restart contmon answers before the next attempt, which then connects.
+      // Right after a restart Contmon answers before the next attempt, which then connects.
       if (failures < 2) return { title: 'Reconnecting to contmon' }
       return {
         title: 'contmon answers, but refuses the live connection',
         hint: (
           <>
-            Plain requests reach it, the WebSocket fails. contmon&apos;s log says why: it accepts
+            Plain requests reach it, the WebSocket fails. Contmon&apos;s log says why: it accepts
             the UI only from pages of the host it&apos;s asked for (the request&apos;s{' '}
             <code>Origin</code> has to match its <code>Host</code>).
           </>
@@ -40,30 +40,30 @@ function describe({ problem, failures, lostAt }: Connection): Description {
     case 'gateway':
       return {
         title: `The server answered ${String(problem.status)}`,
-        hint: "What's in front of contmon (a reverse proxy) can't reach it. Is it running?",
+        hint: "What's in front of Contmon (a reverse proxy) can't reach it. Is it running?",
       }
     case 'signin':
       return {
         title: 'Sign in again',
-        hint: 'The session with the sign-in service in front of contmon has expired. Reload the page to sign in.',
+        hint: 'The session with the sign-in service in front of Contmon has expired. Reload the page to sign in.',
         reload: true,
       }
     case 'foreign':
       return {
-        title: "The server answered with a page that isn't contmon's",
+        title: "The server answered with a page that isn't Contmon's",
         hint: 'A sign-in page, perhaps: the session may have expired. Reload the page.',
         reload: true,
       }
     case 'server':
       return {
         title: "The server can't be reached",
-        hint: `Nothing answers at ${window.location.host}. Is contmon running? Is the network up?`,
+        hint: `Nothing answers at ${window.location.host}. Is Contmon running? Is the network up?`,
         reload: true,
       }
   }
 }
 
-/** While the UI isn't connected to contmon: why, as far as is known, and that it keeps trying. */
+/** While the UI isn't connected to Contmon: why, as far as is known, and that it keeps trying. */
 export function ConnectionBanner({ connection }: { connection: Connection }) {
   const now = useNow(1_000)
   const { title, hint, detail, reload } = describe(connection)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# contmon against this machine's Docker (it only reads), with its database in dev/, and the Vite dev server (with
+# Contmon against this machine's Docker (it only reads), with its database in dev/, and the Vite dev server (with
 # hot reload) at http://localhost:5173, which passes /api to it. Stop both with Ctrl-C.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."

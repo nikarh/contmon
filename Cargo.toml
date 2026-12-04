@@ -68,7 +68,7 @@ debug = false
 strip = true
 panic = "abort"
 
-# The end-to-end tests: release settings, contmon itself unoptimised (it compiles in half the time), the
+# The end-to-end tests: release settings, Contmon itself unoptimised (it compiles in half the time), the
 # dependencies optimised.
 [profile.e2e]
 inherits = "release"

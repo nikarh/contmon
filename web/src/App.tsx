@@ -30,7 +30,7 @@ export function App() {
   useEffect(() => {
     const where = name ?? TITLES[route.screen]
     const count = problems === undefined || problems === 0 ? '' : `(${String(problems)}) `
-    document.title = `${count}${where} · contmon`
+    document.title = `${count}${where} · Contmon`
   }, [route.screen, name, problems])
 
   return (

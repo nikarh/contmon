@@ -86,7 +86,7 @@ export function useEvents(filter: EventFilter) {
   })
 }
 
-/** Keeps what's shown current: what changed, as contmon pushes it, makes the queries of it stale. */
+/** Keeps what's shown current: what changed, as Contmon pushes it, makes the queries of it stale. */
 export function useLive(): void {
   const client = useQueryClient()
   useEffect(() => {
@@ -97,7 +97,7 @@ export function useLive(): void {
         void client.invalidateQueries({ queryKey: ['containers'] })
         if (event.events.length > 0) void client.invalidateQueries({ queryKey: ['events'] })
         if (event.containers.length === 0 && event.events.length === 0) {
-          // Everything may have changed (contmon reconnected to Docker, or this page fell behind).
+          // Everything may have changed (Contmon reconnected to Docker, or this page fell behind).
           void client.invalidateQueries()
           return
         }

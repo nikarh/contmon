@@ -1,4 +1,4 @@
-//! contmon: watches Docker containers (health, restart loops, recreations, image and configuration changes) and
+//! Contmon: watches Docker containers (health, restart loops, recreations, image and configuration changes) and
 //! keeps their history, with a web UI. It only reads.
 
 mod api;
@@ -33,11 +33,11 @@ use crate::monitor::Shared;
 use crate::state::State;
 
 const USAGE: &str = "\
-contmon: watches Docker containers and keeps their history, with a web UI
+Contmon: watches Docker containers and keeps their history, with a web UI
 
 Usage:
   contmon [--config <file>]     Run (settings: the file, then CONTMON_* environment variables)
-  contmon healthcheck           Exit 0 if the contmon on this machine answers (for HEALTHCHECK)
+  contmon healthcheck           Exit 0 if the Contmon on this machine answers (for HEALTHCHECK)
   contmon notify-test           Send a test notification with the configured settings
   contmon --version
 ";
@@ -155,7 +155,7 @@ async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         "Loaded"
     );
     let shared = Arc::new(Shared::new(state, db, retention, notifier));
-    // What happened while contmon wasn't running is unknown, from when it last was.
+    // What happened while Contmon wasn't running is unknown, from when it last was.
     if let Some(heartbeat) = shared
         .db
         .meta("heartbeat")
@@ -198,7 +198,7 @@ async fn shutdown() {
     }
 }
 
-/// Whether contmon answers, and whether it reaches Docker. The UI asks it before (re)opening its WebSocket.
+/// Whether Contmon answers, and whether it reaches Docker. The UI asks it before (re)opening its WebSocket.
 async fn health(AxumState(shared): AxumState<Arc<Shared>>) -> impl IntoResponse {
     let docker = shared.docker.read().is_ok_and(|d| d.connected);
     (
@@ -249,8 +249,8 @@ async fn notify_test(config: &Config) -> ExitCode {
     };
     let message = notify::Message {
         topic: settings.topic.clone(),
-        title: "contmon: test notification".into(),
-        message: "contmon's notifications reach this topic.".into(),
+        title: "Contmon: test notification".into(),
+        message: "Contmon's notifications reach this topic.".into(),
         priority: 3,
         tags: vec!["white_check_mark".into(), "test".into()],
         click: settings.link.clone(),

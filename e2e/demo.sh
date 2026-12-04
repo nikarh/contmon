@@ -36,7 +36,7 @@ real_now() { awk -v s="${real_start}" -v u="${uptime_start}" '{ printf "%d\n", s
 # Day 0 is ten days before today (UTC).
 day0=$(($(date -u -d "$(date -u +%F)" +%s) - 10 * 86400))
 # Before the clock moves: what was just done has settled (health checks passed, as they do a second after a start),
-# and contmon has taken its events in, so that none of it is dated after the move.
+# and Contmon has taken its events in, so that none of it is dated after the move.
 settle() {
   # shellcheck disable=SC2016 # expanded by that bash
   wait_until 120 bash -c '[[ -z $(docker ps -q --filter health=starting) ]]'
@@ -97,7 +97,7 @@ app_image ghcr.io/example/search:0.9 search 0.9.7
 app_image ghcr.io/example/ci-runner:3.4 ci-runner 3.4.0
 app_image ghcr.io/example/importer:0.4 importer 0.4.2
 
-log "contmon"
+log "Contmon"
 "${MONITORING[@]}" up -d --quiet-pull 2>/dev/null
 wait_until 60 bash -c "curl -fsS http://127.0.0.1:8080/api/health | jq -e .docker"
 
@@ -177,7 +177,7 @@ for day in 1 2 3 4 5 6 7 8 9; do
       ;;
     9)
       at 9 13:00
-      log "contmon is updated: twenty minutes it doesn't see"
+      log "Contmon is updated: twenty minutes it doesn't see"
       "${MONITORING[@]}" stop contmon 2>/dev/null
       at 9 13:20
       "${MONITORING[@]}" start contmon 2>/dev/null

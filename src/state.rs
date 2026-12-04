@@ -88,7 +88,7 @@ pub enum Status {
     Created,
     /// No container.
     Absent,
-    /// contmon wasn't watching, or couldn't reach Docker.
+    /// Contmon wasn't watching, or couldn't reach Docker.
     Unknown,
 }
 
@@ -365,7 +365,7 @@ pub struct Slot {
     /// Saved before it was known: not.
     #[serde(default)]
     pub ephemeral: bool,
-    /// Its status before contmon stopped knowing (contmon stopped, or lost Docker), and since when: found again in
+    /// Its status before Contmon stopped knowing (Contmon stopped, or lost Docker), and since when: found again in
     /// the same status, with a container started before that, it has been in it all along.
     #[serde(default)]
     pub before_unknown: Option<(Status, i64)>,
@@ -392,7 +392,7 @@ impl Slot {
     }
 }
 
-/// An event of a tracked container, as contmon derives it from Docker's.
+/// An event of a tracked container, as Contmon derives it from Docker's.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NewEvent {
     pub slot: i64,
@@ -638,7 +638,7 @@ impl State {
         Some(vec![Effect::SaveSlot(slot_id)])
     }
 
-    /// From `at` on nothing is known (contmon stopped, or lost Docker): the next sync says what there is.
+    /// From `at` on nothing is known (Contmon stopped, or lost Docker): the next sync says what there is.
     pub fn unknown_since(&mut self, at: i64) -> Vec<Effect> {
         let mut fx = Vec::new();
         for slot in self.slots.values_mut() {
@@ -1014,7 +1014,7 @@ impl State {
                 }
             },
         };
-        // Back from not knowing: in the status it was in, with the container it had then (started before contmon
+        // Back from not knowing: in the status it was in, with the container it had then (started before Contmon
         // stopped knowing), it has been in it since before.
         let unknown_since = (slot.status == Status::Unknown).then_some(slot.status_since);
         // Removed before, it is still removed since then.

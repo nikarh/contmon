@@ -122,7 +122,7 @@ export function EventItem({
         {missed && (
           <span
             className={classes.missed}
-            title="It happened while contmon wasn't watching: the time is Docker's"
+            title="It happened while Contmon wasn't watching: the time is Docker's"
           >
             seen afterwards
           </span>

@@ -244,7 +244,7 @@ impl Host {
         self.observe(Observation::Sync(all));
     }
 
-    /// contmon stops now and starts `after` later: the state as storage keeps it, what happened meanwhile unknown
+    /// Contmon stops now and starts `after` later: the state as storage keeps it, what happened meanwhile unknown
     /// until the first comparison.
     fn restart(&mut self, after: i64) {
         let slots: Vec<Slot> = self
@@ -736,7 +736,7 @@ fn services_others_wait_for_are_oneshots() {
             "migrate:service_completed_successfully:false".into(),
         );
     });
-    // Learnt from the web container as a sync sees it after a restart of contmon.
+    // Learnt from the web container as a sync sees it after a restart of Contmon.
     h.state.containers.clear();
     let all = vec![(h.docker["c1"].clone(), None)];
     h.observe(Observation::Sync(all));
@@ -1073,7 +1073,7 @@ fn status_kept_across_a_time_not_watched() {
     h.destroy("c3");
     let removed = h.now;
     h.wait(DAY);
-    // contmon stops for ten minutes; meanwhile the worker crashes and Docker restarts it.
+    // Contmon stops for ten minutes; meanwhile the worker crashes and Docker restarts it.
     let gap = h.now;
     h.effects.extend(h.state.unknown_since(gap));
     assert_eq!(h.slot(APP).status, Status::Unknown);
@@ -1340,7 +1340,7 @@ fn starting_too_long() {
     assert_eq!(h.take(), [(Kind::Health, Severity::Warning)]);
 }
 
-/// What was known when contmon stopped isn't news when it starts again: the first comparison derives no event of
+/// What was known when Contmon stopped isn't news when it starts again: the first comparison derives no event of
 /// it, so no alert is sent again. What happened while it was stopped is.
 #[test]
 fn no_alert_again_after_a_restart() {

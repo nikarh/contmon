@@ -62,7 +62,7 @@ pub struct Notify {
     /// An access token, or a file that holds one.
     pub token: Option<String>,
     pub token_file: Option<PathBuf>,
-    /// contmon's own address, for a link to the container's page.
+    /// Contmon's own address, for a link to the container's page.
     pub link: Option<String>,
     /// One notification per alert of a container in this long; what happens meanwhile is summed up after it.
     pub cooldown: String,

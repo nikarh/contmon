@@ -1,7 +1,7 @@
 # End-to-end tests
 
 The scenarios run real containers through what Docker, Docker Compose and an image updater do to them, and check
-what contmon makes of it through its RPC. They run in a throwaway VM under QEMU: no container runs on this machine.
+what Contmon makes of it through its RPC. They run in a throwaway VM under QEMU: no container runs on this machine.
 
 ```sh
 mise run e2e              # or e2e/run.sh
@@ -17,11 +17,11 @@ image into `~/.cache/contmon-e2e` and provisions it (cloud-init installs Docker 
 use, a few minutes); later runs boot that image on a throwaway disk while the binary builds. The VM has 1.5 GiB of
 memory and 2 CPUs (`CONTMON_VM_MEMORY`, `CONTMON_VM_CPUS`).
 
-contmon runs as it is meant to: its image (`FROM scratch`, the binary built on the host), read-only, without
+Contmon runs as it is meant to: its image (`FROM scratch`, the binary built on the host), read-only, without
 capabilities, as nobody, behind a socket proxy that allows only the calls it makes (`compose/monitoring.yaml`), with
 short loop periods (`compose/contmon.toml`). The scenarios (`scenarios.sh`) check that:
 
-- contmon follows Docker, and its UI is served;
+- Contmon follows Docker, and its UI is served;
 - a one-shot that completes is fine, and a service waited for with `service_completed_successfully` is a one-shot;
 - the configuration audit tells a hardened container from a careless one, and `contmon.ignore` is honoured;
 - a crashing service restarts, loops (one event for the loop, not one per crash), and the loop ends once it is
@@ -34,12 +34,12 @@ short loop periods (`compose/contmon.toml`). The scenarios (`scenarios.sh`) chec
   update with a pin of the old image's digest;
 - a plain container replaced by one created under a random name and renamed is one container;
 - `docker update` is a configuration change;
-- what happened while contmon was stopped (a stop, a new container, a removal) is found when it starts, and the time
+- what happened while Contmon was stopped (a stop, a new container, a removal) is found when it starts, and the time
   it didn't watch is unknown on the timeline; a removal is reported a minute later;
 - notifications reach a stand-in for ntfy (`ntfy.py`, on the VM) with the token, a priority and a link: one for a
   restart loop and one for its first crash, one for a failing health check and one for an OOM kill, and none again
-  after contmon restarts;
-- the socket proxy blocked nothing contmon asked for.
+  after Contmon restarts;
+- the socket proxy blocked nothing Contmon asked for.
 
 ## The demo
 
@@ -47,5 +47,5 @@ The screenshots in `docs/` are of a demo (`demo.sh`, the stacks in `demo/`): a m
 storefront, an API and a worker on stand-in images, PostgreSQL and Redis, a migration and a nightly backup), a few
 tools and two plain containers. It sets the VM's clock ten days back and moves it forward from one event to the next:
 updates (a new tag, a rebuilt one, one pulled and not deployed), a deploy that loops until it is fixed, OOM kills, a
-failed backup, configuration changes, a removal, contmon itself down for twenty minutes, and a health check failing
+failed backup, configuration changes, a removal, Contmon itself down for twenty minutes, and a health check failing
 right now. It ends at the real time, a few minutes later, with the history of ten days.

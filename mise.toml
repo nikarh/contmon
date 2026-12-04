@@ -18,7 +18,7 @@ sources = ["package.json", "package-lock.json"]
 outputs = ["node_modules/.package-lock.json"]
 
 [tasks.dev]
-description = "Run contmon against the local Docker and the Vite dev server at http://localhost:5173"
+description = "Run Contmon against the local Docker and the Vite dev server at http://localhost:5173"
 depends = ["web:install"]
 run = "scripts/dev.sh"
 

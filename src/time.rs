@@ -1,4 +1,4 @@
-//! Time as contmon keeps it: unix milliseconds. Docker reports RFC 3339 timestamps in UTC with up to nine digits of
+//! Time as Contmon keeps it: unix milliseconds. Docker reports RFC 3339 timestamps in UTC with up to nine digits of
 //! fractional seconds, and `0001-01-01T00:00:00Z` for "never".
 
 use std::time::{SystemTime, UNIX_EPOCH};

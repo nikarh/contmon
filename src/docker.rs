@@ -1,4 +1,4 @@
-//! A minimal client of the Docker Engine API: only the read-only calls contmon makes, so that it works behind a
+//! A minimal client of the Docker Engine API: only the read-only calls Contmon makes, so that it works behind a
 //! socket proxy that allows `GET` of `/_ping`, `/version`, `/events`, `/containers/json`, `/containers/{id}/json`
 //! and `/images/{name}/json` and nothing else.
 //!
@@ -177,7 +177,7 @@ impl Docker {
     }
 
     /// Follows the daemon's container events (and images being pulled or tagged), sending each to `tx`, until the
-    /// stream ends, fails or nobody listens. Only the actions contmon handles are asked for: health check runs
+    /// stream ends, fails or nobody listens. Only the actions Contmon handles are asked for: health check runs
     /// (`exec_*`) alone are several a minute.
     pub async fn events(&self, tx: &mpsc::Sender<DockerEvent>) -> Result<(), Error> {
         let filters = serde_json::json!({

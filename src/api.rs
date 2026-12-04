@@ -14,7 +14,7 @@
 //! A client that offers the `contmon.deflate` subprotocol gets messages of [`DEFLATE_MIN`] bytes and more as binary
 //! frames, compressed with zlib (RFC 1950), which browsers inflate natively (`DecompressionStream("deflate")`).
 //!
-//! Nothing changes anything on the Docker host. Only `container.archive` changes something at all: what contmon
+//! Nothing changes anything on the Docker host. Only `container.archive` changes something at all: what Contmon
 //! shows. Times are unix milliseconds.
 
 use serde::{Deserialize, Serialize};
@@ -339,7 +339,7 @@ pub struct Event {
     pub severity: Severity,
     pub message: String,
     /// Depends on the kind: `old`/`new` images of `imageUpdated`, `changes` of `configChanged`, `exitCode` of
-    /// `exited`, ...; `missed` when it happened while contmon wasn't watching.
+    /// `exited`, ...; `missed` when it happened while Contmon wasn't watching.
     #[cfg_attr(test, ts(type = "Record<string, unknown> | null"))]
     pub data: serde_json::Value,
 }
