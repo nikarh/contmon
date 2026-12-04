@@ -48,6 +48,10 @@ pub async fn call(shared: &Shared, call: Call) -> Result<Value, RpcError> {
             )
         }
         Call::ContainerGet(p) => json(detail(shared, p.id).await?),
+        Call::ContainerArchive(p) => {
+            archive(shared, p.id).await?;
+            Ok(Value::Null)
+        }
         Call::EventsList(p) => json(events(shared, p).await?),
         Call::TimelineGet(p) => {
             let (bucket, count) = p.range.buckets();
@@ -56,6 +60,25 @@ pub async fn call(shared: &Shared, call: Call) -> Result<Value, RpcError> {
         // Answered by the RPC loop itself.
         Call::LiveSubscribe | Call::Unsubscribe(_) => Ok(Value::Null),
     }
+}
+
+async fn archive(shared: &Shared, id: i64) -> Result<(), RpcError> {
+    let (writes, slots) = {
+        let mut state = shared.state.write().map_err(|_| locked())?;
+        if !state.slots.contains_key(&id) {
+            return Err(RpcError {
+                code: ErrorCode::NotFound,
+                message: format!("no container {id}"),
+            });
+        }
+        let fx = state.dismiss(id).ok_or_else(|| RpcError {
+            code: ErrorCode::BadRequest,
+            message: "it still has a container".to_owned(),
+        })?;
+        crate::monitor::materialize(&mut state, fx)
+    };
+    shared.persist(writes, slots).await;
+    Ok(())
 }
 
 fn meta(shared: &Shared) -> Result<Meta, RpcError> {

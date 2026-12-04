@@ -104,7 +104,7 @@ override the file. Every setting has a default.
 | `health.loop_window` | | `10m` | …when they happen within this period. |
 | `health.loop_heal` | | `10m` | A loop ends after this long without a restart. |
 | `health.starting_grace` | | `5m` | A container still starting after this long (its health check hasn't passed yet) is a problem. |
-| `health.archive_after` | | `7d` | Containers removed this long ago are hidden unless you ask for them. |
+| `health.archive_after` | | `7d` | Containers removed this long ago are hidden unless you ask for them. The page of a removed container can archive it sooner, when the removal was intended. |
 
 Durations are written like `90s`, `10m`, `2h` or `7d`.
 

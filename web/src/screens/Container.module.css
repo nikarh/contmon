@@ -87,6 +87,15 @@
   white-space: nowrap;
 }
 
+.issueAction {
+  align-self: center;
+  flex: none;
+}
+
+.issueSince + .issueAction {
+  margin-left: 4px;
+}
+
 .issueDetail {
   font-size: 13px;
   color: var(--ink-dim);

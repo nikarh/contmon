@@ -1,4 +1,10 @@
-import { useInfiniteQuery, useQuery, useQueryClient, queryOptions } from '@tanstack/react-query'
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  queryOptions,
+} from '@tanstack/react-query'
 import { useEffect, useSyncExternalStore } from 'react'
 
 import type { Kind, Severity } from './generated/model'
@@ -41,6 +47,19 @@ export const useMeta = () => useQuery(queries.meta)
 export const useContainers = () => useQuery(queries.containers)
 export const useContainer = (id: number) => useQuery(queries.container(id))
 export const useTimeline = (range: Range) => useQuery(queries.timeline(range))
+
+/** Archives a tracked container without a container now: its removal was intended. */
+export function useArchive(id: number) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => rpc.call('container.archive', { id }),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ['containers'] }),
+        client.invalidateQueries({ queryKey: ['container', id] }),
+      ]),
+  })
+}
 
 export interface EventFilter {
   container?: number

@@ -14,7 +14,8 @@
 //! A client that offers the `contmon.deflate` subprotocol gets messages of [`DEFLATE_MIN`] bytes and more as binary
 //! frames, compressed with zlib (RFC 1950), which browsers inflate natively (`DecompressionStream("deflate")`).
 //!
-//! Every method only reads: contmon changes nothing. Times are unix milliseconds.
+//! Nothing changes anything on the Docker host. Only `container.archive` changes something at all: what contmon
+//! shows. Times are unix milliseconds.
 
 use serde::{Deserialize, Serialize};
 
@@ -51,6 +52,11 @@ pub enum Call {
     /// Result: [`ContainerDetail`].
     #[serde(rename = "container.get")]
     ContainerGet(IdParams),
+    /// Result: `null`. Archives a tracked container that has no container left (its removal was intended) now,
+    /// rather than once it has been gone for `archive_after`. It is shown again once it has a container again.
+    /// `badRequest` while it has a container.
+    #[serde(rename = "container.archive")]
+    ContainerArchive(IdParams),
     /// Result: [`EventPage`], newest first.
     #[serde(rename = "events.list")]
     EventsList(EventsParams),
