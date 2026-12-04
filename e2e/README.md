@@ -36,6 +36,9 @@ short loop periods (`compose/contmon.toml`). The scenarios (`scenarios.sh`) chec
 - `docker update` is a configuration change;
 - what happened while contmon was stopped (a stop, a new container, a removal) is found when it starts, and the time
   it didn't watch is unknown on the timeline; a removal is reported a minute later;
+- notifications reach a stand-in for ntfy (`ntfy.py`, on the VM) with the token, a priority and a link: one for a
+  restart loop and one for its first crash, one for a failing health check and one for an OOM kill, and none again
+  after contmon restarts;
 - the socket proxy blocked nothing contmon asked for.
 
 ## The demo

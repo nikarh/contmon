@@ -55,6 +55,12 @@ services:
       CONTMON_DOCKER_HOST: unix:///run/proxy/docker.sock
       CONTMON_CONFIG: /etc/contmon.toml
       RUST_LOG: contmon=debug,info
+      # Notifications, to a stand-in for ntfy on the VM (the scenarios'): off when unset.
+      CONTMON_NOTIFY_URL: ${CONTMON_NOTIFY_URL:-}
+      CONTMON_NOTIFY_TOKEN: ${CONTMON_NOTIFY_TOKEN:-}
+      CONTMON_NOTIFY_LINK: ${CONTMON_NOTIFY_LINK:-}
+    extra_hosts:
+      - host.docker.internal:host-gateway
     volumes:
       - proxy-run:/run/proxy
       - contmon-data:/data

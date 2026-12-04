@@ -61,9 +61,16 @@ has_event() { # <name> <kind> [jq condition]
 count_events() { # <name> <kind>
   events_of "$1" | jq -s --arg k "$2" 'map(select(.kind == $k)) | length'
 }
+# The notifications the stand-in for ntfy took, one JSON object a line.
+NOTIFICATIONS=/tmp/contmon-e2e-ntfy.jsonl
+notifications() { cat "${NOTIFICATIONS}" 2>/dev/null || true; }
+# How many notifications have a title matching a regex.
+count_notifications() { # <title regex>
+  notifications | jq -s --arg t "$1" 'map(select(.title | test($t))) | length'
+}
 # For the checks that run in a shell of their own.
-export RPC
-export -f containers row is events_of has_event count_events
+export RPC NOTIFICATIONS
+export -f containers row is events_of has_event count_events notifications count_notifications
 
 # Points a tag of a registry's repository at the manifest of another tag.
 retag() { # <registry> <repository> <from> <to>
@@ -89,6 +96,15 @@ docker run -d --name registry --label contmon.ignore=true -p 127.0.0.1:5000:5000
 wait_until 30 curl -fsS http://127.0.0.1:5000/v2/
 docker build -q -t localhost:5000/e2e/svc:latest --build-arg VERSION=1 -f compose/app.Dockerfile compose >/dev/null
 docker push -q localhost:5000/e2e/svc:latest >/dev/null
+
+log "starting a stand-in for ntfy"
+pkill -f /opt/contmon/ntfy.py 2>/dev/null || true
+rm -f "${NOTIFICATIONS}"
+python3 /opt/contmon/ntfy.py 8099 "${NOTIFICATIONS}" &
+ntfy_pid=$!
+trap 'kill ${ntfy_pid} 2>/dev/null || true' EXIT
+export CONTMON_NOTIFY_URL=http://host.docker.internal:8099 CONTMON_NOTIFY_TOKEN=tk_e2e
+export CONTMON_NOTIFY_LINK=https://contmon.example.org
 
 log "starting contmon behind the socket proxy"
 "${MONITORING[@]}" up -d --quiet-pull 2>/dev/null
@@ -116,11 +132,18 @@ CRASH=0 "${SITE[@]}" up -d crasher 2>/dev/null
 check "the environment change is a configuration change" 30 has_event crasher configChanged '.data.changes | map(.path) | index("env.CRASH")'
 check "the loop ends once it stays up" 90 has_event crasher loopEnded '.severity == "good"'
 check "and it's running" 5 is crasher '.status == "running" and .loopSince == null'
+check "one notification of the loop" 5 bash -c "[ \"\$(count_notifications '^crasher: restart loop$')\" = 1 ]"
+check "and one of its first crash, not one per crash" 5 bash -c "[ \"\$(count_notifications '^crasher: crashed$')\" = 1 ]"
+check "sent with the token, a priority and a link to its page" 5 bash -c "
+  notifications | jq -e -s --argjson id \$(row crasher | jq .id) 'map(select(.title == \"crasher: restart loop\"))[0] |
+    .authorization == \"Bearer tk_e2e\" and .topic == \"contmon\" and .priority == 4 and .path == \"/\" and
+    .click == \"https://contmon.example.org/#/container?id=\(\$id)\"'"
 
 log "health checks"
 docker exec flaky rm /tmp/ok
 check "unhealthy" 30 is flaky '.status == "unhealthy" and .condition == "critical"'
 check "with the check's failure" 5 has_event flaky health '.severity == "critical"'
+check "a notification of it" 10 bash -c "[ \"\$(count_notifications '^flaky: unhealthy$')\" = 1 ]"
 docker exec flaky touch /tmp/ok
 check "healthy again" 30 has_event flaky health '.severity == "good"'
 check "and fine" 5 is flaky '.status == "running"'
@@ -130,6 +153,7 @@ check "the OOM kill" 60 is oomer '.status == "failed" and .condition == "critica
 # Docker misses the OOM kill now and then when the container exits right after it: a SIGKILL nobody asked for is
 # reported as a likely one.
 check "is reported as such" 5 has_event oomer exited '.message | test("out of memory")'
+check "a notification of it" 10 bash -c "[ \"\$(count_notifications '^oomer: (out of memory|killed)$')\" -ge 1 ]"
 
 log "image update by Compose"
 docker build -q -t e2e/app:latest --build-arg VERSION=2 -f compose/app.Dockerfile compose >/dev/null
@@ -178,6 +202,7 @@ check "is a configuration change" 30 has_event web configChanged '.data.changes 
 
 log "what happens while contmon is stopped"
 "${MONITORING[@]}" stop contmon 2>/dev/null
+sent_before=$(notifications | wc -l)
 docker stop -t 1 flaky >/dev/null
 docker run -d --name newcomer alpine:3 sleep 100000 >/dev/null
 docker rm -f oomer >/dev/null
@@ -189,6 +214,7 @@ check "the container removed meanwhile" 10 is oomer '.status == "absent"'
 check "the time it didn't watch is unknown on the timeline" 10 bash -c "
   [ \"\$(sqlite3 /var/lib/docker/volumes/monitoring_contmon-data/_data/contmon.db \"SELECT count(*) FROM spans WHERE status = 'unknown'\")\" -gt 0 ]"
 check "a removal is reported a minute later" 120 has_event oomer removed
+check "nothing known before is notified again, nor a stop" 5 bash -c "[ \"\$(notifications | wc -l)\" = ${sent_before} ]"
 
 log "the timeline"
 check "every tracked container has a row" 10 bash -c "
