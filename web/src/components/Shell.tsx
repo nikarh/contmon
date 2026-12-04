@@ -54,6 +54,10 @@ export function Shell({ screen, children }: { screen: Screen; children: ReactNod
     dot = 'closed'
     status = 'No Docker'
   }
+  const title =
+    docker === undefined
+      ? status
+      : `${status} · Docker ${docker.version}${docker.error === null ? '' : `: ${docker.error}`}`
   return (
     <>
       <header className={classes.header}>
@@ -78,17 +82,15 @@ export function Shell({ screen, children }: { screen: Screen; children: ReactNod
             ))}
           </nav>
           <div className={classes.spacer} />
-          <div
-            className={classes.connection}
-            role="status"
-            title={
-              docker === undefined
-                ? undefined
-                : `Docker ${docker.version}${docker.error === null ? '' : `: ${docker.error}`}`
-            }
-          >
-            <span className={classes.dot} data-state={dot} />
-            {status}
+          {/* A dot, its colour the connection's state; it pulses each time the server pushes an update. The
+              remount (key) restarts the pulse. */}
+          <div className={classes.connection} role="status" title={title} aria-label={status}>
+            <span
+              key={connection.received}
+              className={classes.dot}
+              data-state={dot}
+              data-pulse={connection.received > 0 || undefined}
+            />
           </div>
         </div>
       </header>
