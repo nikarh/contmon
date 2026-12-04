@@ -353,6 +353,9 @@ pub struct Slot {
     pub empty_since: Option<i64>,
     /// The removal was reported.
     pub removal_reported: bool,
+    /// Its removal was acknowledged in the UI: it is archived at once, until it has a container again.
+    #[serde(default)]
+    pub dismissed: bool,
     /// A newer image of its tag is on the host, which it doesn't run yet.
     pub update_available: Option<ImageRef>,
     /// Containers it has had.
@@ -379,8 +382,9 @@ impl Slot {
     }
 
     pub fn archived(&self, now: i64, settings: &Settings) -> bool {
-        self.empty_since
-            .is_some_and(|since| self.ephemeral || now - since >= settings.archive_after)
+        self.empty_since.is_some_and(|since| {
+            self.ephemeral || self.dismissed || now - since >= settings.archive_after
+        })
     }
 }
 
@@ -621,6 +625,15 @@ impl State {
         self.containers.insert(container.id.clone(), container);
     }
 
+    /// The removal of a tracked container without a container was acknowledged: it is archived now rather than
+    /// after [`Settings::archive_after`]. `None` when there is no such tracked container, or it has a container.
+    pub fn dismiss(&mut self, slot_id: i64) -> Option<Vec<Effect>> {
+        let slot = self.slots.get_mut(&slot_id)?;
+        slot.empty_since?;
+        slot.dismissed = true;
+        Some(vec![Effect::SaveSlot(slot_id)])
+    }
+
     /// From `at` on nothing is known (contmon stopped, or lost Docker): the next sync says what there is.
     pub fn unknown_since(&mut self, at: i64) -> Vec<Effect> {
         let mut fx = Vec::new();
@@ -722,6 +735,7 @@ impl State {
                 oom_unreported: 0,
                 empty_since: None,
                 removal_reported: false,
+                dismissed: false,
                 update_available: None,
                 instances: 0,
                 ephemeral: true,
@@ -843,6 +857,7 @@ impl State {
         slot.containers.push(id.clone());
         slot.empty_since = None;
         slot.removal_reported = false;
+        slot.dismissed = false;
         if slot
             .update_available
             .as_ref()
@@ -1711,7 +1726,7 @@ impl State {
             {
                 slot.removal_reported = true;
                 changed = true;
-                let severity = if slot.role == Role::Oneshot || slot.ephemeral {
+                let severity = if slot.role == Role::Oneshot || slot.ephemeral || slot.dismissed {
                     Severity::Info
                 } else {
                     Severity::Warning

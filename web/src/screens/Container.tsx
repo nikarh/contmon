@@ -1,4 +1,4 @@
-import { Loader, SegmentedControl, Skeleton, Text } from '@mantine/core'
+import { Button, Loader, SegmentedControl, Skeleton, Text } from '@mantine/core'
 import {
   IconAlertTriangle,
   IconArrowLeft,
@@ -16,7 +16,7 @@ import type {
   Verdict,
 } from '../api/generated/model'
 import type { Range } from '../api/generated/rpc'
-import { useContainer, useTimeline } from '../api/hooks'
+import { useArchive, useContainer, useTimeline } from '../api/hooks'
 import { EventList } from '../components/EventList'
 import { RangePicker } from '../components/Timeline'
 import { TimelineBar } from '../components/TimelineBar'
@@ -108,21 +108,47 @@ function Header({ detail }: { detail: ContainerDetail }) {
 
 function Issues({ detail }: { detail: ContainerDetail }) {
   const now = useNow(15_000)
-  if (detail.row.issues.length === 0) return null
+  const { row } = detail
+  if (row.issues.length === 0) return null
+  // Gone, and not archived yet: the removal can be acknowledged.
+  const removed = row.status === 'absent' && !row.archived
   return (
     <section className={classes.issues}>
-      {detail.row.issues.map((issue) => (
+      {row.issues.map((issue) => (
         <div key={issue.title} className={classes.issue} data-tone={issue.condition}>
           <div className={classes.issueTitle}>
             {issue.title}
             {issue.since !== null && (
               <span className={classes.issueSince}>{ago(issue.since, now)}</span>
             )}
+            {removed && issue.title === 'Removed' && <Archive id={row.id} />}
           </div>
           {issue.detail !== null && <div className={classes.issueDetail}>{issue.detail}</div>}
         </div>
       ))}
     </section>
+  )
+}
+
+function Archive({ id }: { id: number }) {
+  const archive = useArchive(id)
+  return (
+    <Button
+      className={classes.issueAction}
+      variant="default"
+      size="compact-xs"
+      loading={archive.isPending}
+      title={
+        archive.isError
+          ? archive.error.message
+          : 'The removal was intended: hide it with the archived containers now'
+      }
+      onClick={() => {
+        archive.mutate()
+      }}
+    >
+      {archive.isError ? 'Failed, retry' : 'Archive'}
+    </Button>
   )
 }
 

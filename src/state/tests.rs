@@ -1215,3 +1215,37 @@ fn throwaway_containers() {
             .archived(h.now, &h.state.settings)
     );
 }
+
+/// A removal acknowledged in the UI archives the tracked container at once; a new container shows it again.
+#[test]
+fn acknowledged_removal() {
+    let mut h = Host::new();
+    h.create("c1", "db", None, "", "sha256:img1", "always");
+    h.start("c1");
+    h.wait(DAY);
+    // Not while it has a container.
+    let slot = h.slot("name:db").id;
+    assert!(h.state.dismiss(slot).is_none());
+    assert!(h.state.dismiss(slot + 100).is_none());
+
+    h.stop("c1");
+    h.destroy("c1");
+    h.wait(10_000);
+    assert!(!h.slot("name:db").archived(h.now, &h.state.settings));
+    assert_eq!(h.state.dismiss(slot), Some(vec![Effect::SaveSlot(slot)]));
+    assert!(h.slot("name:db").archived(h.now, &h.state.settings));
+    // Its removal is still recorded, no longer as a warning.
+    h.wait(2 * MINUTE);
+    h.tick();
+    let events = h.take_events();
+    assert_eq!(
+        events.last().map(|e| (e.kind, e.severity)),
+        Some((Kind::Removed, Severity::Info))
+    );
+
+    h.create("c2", "db", None, "", "sha256:img1", "always");
+    assert!(!h.slot("name:db").archived(h.now, &h.state.settings));
+    h.destroy("c2");
+    h.wait(10_000);
+    assert!(!h.slot("name:db").archived(h.now, &h.state.settings));
+}

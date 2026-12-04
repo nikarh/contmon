@@ -24,6 +24,7 @@ interface Results {
   'meta.get': Meta
   'containers.list': ContainerRow[]
   'container.get': ContainerDetail
+  'container.archive': null
   'events.list': EventPage
   'timeline.get': Timeline
   'live.subscribe': null

@@ -4,7 +4,7 @@ import type { Kind, Severity } from "./model";
 /**
  * Every method, with its parameters.
  */
-export type Call = { "method": "meta.get" } | { "method": "containers.list" } | { "method": "container.get", "params": IdParams } | { "method": "events.list", "params": EventsParams } | { "method": "timeline.get", "params": TimelineParams } | { "method": "live.subscribe" } | { "method": "unsubscribe", "params": UnsubscribeParams };
+export type Call = { "method": "meta.get" } | { "method": "containers.list" } | { "method": "container.get", "params": IdParams } | { "method": "container.archive", "params": IdParams } | { "method": "events.list", "params": EventsParams } | { "method": "timeline.get", "params": TimelineParams } | { "method": "live.subscribe" } | { "method": "unsubscribe", "params": UnsubscribeParams };
 
 export type ErrorCode = "badRequest" | "notFound" | "internal";
 
@@ -26,7 +26,7 @@ export type IdParams = { id: number, };
 
 export type Range = "24h" | "7d" | "30d" | "90d";
 
-export type Request = { id: string, } & ({ "method": "meta.get" } | { "method": "containers.list" } | { "method": "container.get", "params": IdParams } | { "method": "events.list", "params": EventsParams } | { "method": "timeline.get", "params": TimelineParams } | { "method": "live.subscribe" } | { "method": "unsubscribe", "params": UnsubscribeParams });
+export type Request = { id: string, } & ({ "method": "meta.get" } | { "method": "containers.list" } | { "method": "container.get", "params": IdParams } | { "method": "container.archive", "params": IdParams } | { "method": "events.list", "params": EventsParams } | { "method": "timeline.get", "params": TimelineParams } | { "method": "live.subscribe" } | { "method": "unsubscribe", "params": UnsubscribeParams });
 
 export type RpcError = { code: ErrorCode, message: string, };
 
