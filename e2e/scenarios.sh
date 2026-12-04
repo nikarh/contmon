@@ -216,6 +216,24 @@ check "the time it didn't watch is unknown on the timeline" 10 bash -c "
 check "a removal is reported a minute later" 120 has_event oomer removed
 check "nothing known before is notified again, nor a stop" 5 bash -c "[ \"\$(notifications | wc -l)\" = ${sent_before} ]"
 
+log "recreated in the same run that restarts Contmon"
+# Compose creates the replacement just before Contmon stops, and starts it while Contmon doesn't watch: found
+# running by the first comparison after the restart, it must not stay "unknown" on the timeline. The socket proxy
+# is paused meanwhile, so that Contmon surely doesn't get the event of the creation before it stops.
+docker pause socket-proxy >/dev/null
+"${SITE[@]}" up -d --no-start --force-recreate --no-deps web 2>/dev/null
+"${MONITORING[@]}" stop contmon 2>/dev/null
+docker unpause socket-proxy >/dev/null
+docker start web >/dev/null
+# Contmon waits for the proxy's health check, which failed while it was paused.
+wait_until 90 bash -c "[ \"\$(docker inspect -f '{{.State.Health.Status}}' socket-proxy)\" = healthy ]"
+"${MONITORING[@]}" start contmon
+check "Contmon is back" 60 bash -c "curl -fsS http://127.0.0.1:8080/api/health | jq -e .docker"
+check "the recreated container is running" 10 is web '.status == "running"'
+check "and its timeline's latest row says so" 10 bash -c "
+  [ \"\$(sqlite3 /var/lib/docker/volumes/monitoring_contmon-data/_data/contmon.db \"SELECT status FROM spans WHERE slot_id =
+    (SELECT id FROM slots WHERE key = 'compose:site/web') ORDER BY start DESC LIMIT 1\")\" = running ]"
+
 log "the timeline"
 check "every tracked container has a row" 10 bash -c "
   [ \"\$(${RPC} timeline.get '{\"range\":\"7d\"}' | jq '.rows | length')\" -ge \"\$(containers | jq 'length')\" ]"

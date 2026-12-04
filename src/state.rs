@@ -373,6 +373,9 @@ pub struct Slot {
     /// reported, so that it is reported once.
     #[serde(default)]
     pub starting_reported: Option<i64>,
+    /// When its status timeline's latest row starts: a new row is never written at or before it.
+    #[serde(default)]
+    pub span_at: i64,
 }
 
 impl Slot {
@@ -529,6 +532,8 @@ pub struct State {
     pub completions: HashSet<String>,
     /// Containers removed since storage last took them (see [`Effect::SaveContainer`]).
     pub removed: Vec<Instance>,
+    /// When the observation being applied was made.
+    pub observed_at: i64,
 }
 
 /// A container's health, while it runs: a stopped one keeps the last result of its check.
@@ -648,6 +653,7 @@ impl State {
             slot.before_unknown = Some((slot.status, slot.status_since));
             slot.status = Status::Unknown;
             slot.status_since = at;
+            slot.span_at = at;
             fx.push(Effect::Span {
                 slot: slot.id,
                 status: Status::Unknown,
@@ -659,6 +665,7 @@ impl State {
     }
 
     pub fn apply(&mut self, observation: Observation, now: i64) -> Vec<Effect> {
+        self.observed_at = now;
         let mut fx = Vec::new();
         match observation {
             Observation::Event(event, observed) => self.event(&event, &observed, &mut fx),
@@ -745,6 +752,7 @@ impl State {
                 ephemeral: true,
                 before_unknown: None,
                 starting_reported: None,
+                span_at: 0,
             },
         );
         fx.push(Effect::SaveSlot(id));
@@ -1027,12 +1035,29 @@ impl State {
             .then_some(since),
             _ => None,
         };
+        let observed_at = self.observed_at;
         if let Some(slot) = self.slots.get_mut(&slot_id)
             && slot.status != status
         {
+            // Docker's time of a change can be older than the timeline's latest row: a container created just
+            // before Contmon stopped, found by its first comparison after the restart, is older than the time not
+            // watched. Written at that time, the new row would sort before the "unknown" one, and the timeline would
+            // keep saying unknown. Such a change is known from when it was observed. At the same time as the latest
+            // row it replaces that row, as changes within a millisecond do, except the time not watched.
+            let floor = if slot.status == Status::Unknown {
+                slot.span_at + 1
+            } else {
+                slot.span_at
+            };
+            let at = if at >= floor {
+                at
+            } else {
+                observed_at.max(floor)
+            };
             slot.status = status;
             slot.status_since = resumed.unwrap_or(at);
             slot.before_unknown = None;
+            slot.span_at = at;
             fx.push(Effect::Span {
                 slot: slot_id,
                 status,

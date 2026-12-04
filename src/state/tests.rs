@@ -48,6 +48,9 @@ struct Host {
     docker: BTreeMap<String, Inspect>,
     events: Vec<NewEvent>,
     effects: Vec<Effect>,
+    /// The status timeline as storage keeps it: a row per slot and start, a later write at the same start replacing
+    /// the earlier one.
+    spans: BTreeMap<(i64, i64), Status>,
 }
 
 fn labels(project: Option<&str>, service: &str) -> BTreeMap<String, String> {
@@ -68,6 +71,42 @@ impl Host {
             docker: BTreeMap::new(),
             events: Vec::new(),
             effects: Vec::new(),
+            spans: BTreeMap::new(),
+        }
+    }
+
+    /// Takes the timeline's rows from effects, as storage would.
+    fn record(&mut self, fx: &[Effect]) {
+        for effect in fx {
+            if let Effect::Span { slot, status, at } = effect {
+                self.spans.insert((*slot, *at), *status);
+            }
+        }
+    }
+
+    /// The status the timeline shows a slot in now: its latest row.
+    fn shown(&self, key: &str) -> Option<Status> {
+        let id = self.state.by_key[key];
+        self.spans
+            .range((id, i64::MIN)..=(id, i64::MAX))
+            .next_back()
+            .map(|(_, status)| *status)
+    }
+
+    /// The timeline never disagrees with a slot's status: its latest row is that status.
+    fn check_timeline(&self) {
+        for slot in self.state.slots.values() {
+            let latest = self
+                .spans
+                .range((slot.id, i64::MIN)..=(slot.id, i64::MAX))
+                .next_back();
+            if let Some(((_, at), status)) = latest {
+                assert_eq!(
+                    *status, slot.status,
+                    "{}: the timeline's latest row (at {at}) says {status:?}, the slot is {:?}",
+                    slot.key, slot.status
+                );
+            }
         }
     }
 
@@ -92,7 +131,9 @@ impl Host {
                 self.events.push(event.clone());
             }
         }
+        self.record(&fx);
         self.effects.extend(fx);
+        self.check_timeline();
     }
 
     fn send(&mut self, id: &str, action: &str, attributes: &[(&str, &str)]) {
@@ -143,6 +184,25 @@ impl Host {
         };
         self.docker.insert(id.into(), inspect);
         self.send(id, "create", &[]);
+    }
+
+    /// A container Docker creates while Contmon doesn't see it happen: no event, only its existence.
+    fn create_unseen(&mut self, id: &str, name: &str, project: Option<&str>, service: &str) {
+        let mut inspect = crate::model::tests::inspect();
+        inspect.id = id.into();
+        inspect.name = format!("/{name}");
+        inspect.created = iso(self.now);
+        inspect.image = "sha256:img1".into();
+        inspect.config.image = "example/app:latest".into();
+        inspect.config.labels = labels(project, service);
+        inspect.host_config.restart_policy.name = "unless-stopped".into();
+        inspect.state = crate::model::State {
+            status: "created".into(),
+            started_at: "0001-01-01T00:00:00Z".into(),
+            finished_at: "0001-01-01T00:00:00Z".into(),
+            ..Default::default()
+        };
+        self.docker.insert(id.into(), inspect);
     }
 
     fn with(&mut self, id: &str, f: impl FnOnce(&mut Inspect)) {
@@ -271,7 +331,10 @@ impl Host {
         self.state = state;
         let stopped = self.now;
         self.wait(after);
-        self.effects.extend(self.state.unknown_since(stopped));
+        let fx = self.state.unknown_since(stopped);
+        self.record(&fx);
+        self.effects.extend(fx);
+        self.check_timeline();
     }
 
     /// The alerts of the events since the last call.
@@ -1075,7 +1138,9 @@ fn status_kept_across_a_time_not_watched() {
     h.wait(DAY);
     // Contmon stops for ten minutes; meanwhile the worker crashes and Docker restarts it.
     let gap = h.now;
-    h.effects.extend(h.state.unknown_since(gap));
+    let fx = h.state.unknown_since(gap);
+    h.record(&fx);
+    h.effects.extend(fx);
     assert_eq!(h.slot(APP).status, Status::Unknown);
     h.wait(5 * MINUTE);
     let restarted = iso(h.now);
@@ -1439,4 +1504,124 @@ fn no_alert_again_after_a_restart() {
             (Alert::LoopEnded, false)
         ]
     );
+}
+
+/// Compose recreates a container in the same run as Contmon: the new one is created just before Contmon stops, so
+/// Contmon first finds it after its restart, already running. Its creation is older than the time not watched: the
+/// timeline must still end that time when Contmon finds it, not stay "unknown" until the next restart.
+#[test]
+fn recreated_just_before_contmon_stops() {
+    let mut h = Host::new();
+    h.create(
+        "old000000000aaaa",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("old000000000aaaa");
+    h.wait(HOUR);
+    // Compose creates the replacement; Contmon stops 65 ms later without seeing it.
+    h.create_unseen("new000000000bbbb", "app", Some("site"), "app");
+    h.wait(65);
+    let stopped = h.now;
+    h.restart(18_000);
+    assert_eq!(h.shown(APP), Some(Status::Unknown));
+    // Meanwhile the old one went and the new one started.
+    h.docker.remove("old000000000aaaa");
+    let started = iso(h.now - 3_000);
+    h.with("new000000000bbbb", |i| {
+        i.state.status = "running".into();
+        i.state.running = true;
+        i.state.started_at = started;
+    });
+    h.sync();
+    assert_eq!(h.slot(APP).status, Status::Running);
+    assert_eq!(h.shown(APP), Some(Status::Running));
+    // The time not watched stays on the timeline, from when Contmon stopped until it found the container.
+    let id = h.state.by_key[APP];
+    assert_eq!(h.spans.get(&(id, stopped)), Some(&Status::Unknown));
+    let (&(_, back), _) = h
+        .spans
+        .range((id, stopped + 1)..=(id, i64::MAX))
+        .next()
+        .unwrap();
+    assert_eq!(back, h.now);
+    // Later events don't need to repair it.
+    h.wait(MINUTE);
+    h.stop("new000000000bbbb");
+    assert_eq!(h.shown(APP), Some(Status::Stopped));
+}
+
+/// The same race when Contmon saw the creation, but not the start: found running after the restart.
+#[test]
+fn created_before_contmon_stops_started_while_it_doesnt_watch() {
+    let mut h = Host::new();
+    h.create(
+        "old000000000aaaa",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("old000000000aaaa");
+    h.wait(HOUR);
+    h.create(
+        "new000000000bbbb",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.wait(65);
+    h.restart(18_000);
+    h.docker.remove("old000000000aaaa");
+    let started = iso(h.now - 3_000);
+    h.with("new000000000bbbb", |i| {
+        i.state.status = "running".into();
+        i.state.running = true;
+        i.state.started_at = started;
+    });
+    h.sync();
+    assert_eq!(h.slot(APP).status, Status::Running);
+    assert_eq!(h.shown(APP), Some(Status::Running));
+}
+
+/// A one-shot recreated and completed just before Contmon stops, found completed after its restart.
+#[test]
+fn oneshot_completed_just_before_contmon_stops() {
+    let mut h = Host::new();
+    h.create(
+        "old000000000aaaa",
+        "init",
+        Some("site"),
+        "init",
+        "sha256:img1",
+        "no",
+    );
+    h.start("old000000000aaaa");
+    h.wait(1000);
+    h.die("old000000000aaaa", 0, false);
+    h.wait(HOUR);
+    h.docker.remove("old000000000aaaa");
+    h.create_unseen("new000000000bbbb", "init", Some("site"), "init");
+    let finished = iso(h.now + 50);
+    let started = iso(h.now + 10);
+    h.with("new000000000bbbb", |i| {
+        i.host_config.restart_policy.name = "no".into();
+        i.state.status = "exited".into();
+        i.state.started_at = started;
+        i.state.finished_at = finished;
+    });
+    h.wait(65);
+    h.restart(18_000);
+    h.sync();
+    assert_eq!(
+        h.shown("compose:site/init"),
+        Some(h.slot("compose:site/init").status)
+    );
+    assert_ne!(h.shown("compose:site/init"), Some(Status::Unknown));
 }
