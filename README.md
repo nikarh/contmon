@@ -41,7 +41,8 @@ minutes after that. From these it records:
 - Automatic restarts by the restart policy, and restart loops. By default a loop is 3 restarts within 10 minutes. A
   loop produces one event when it starts and one when it ends, rather than one per crash, and it carries over when the
   container is recreated.
-- Health check changes, with the output of the failing check.
+- Health check changes, with the output of the failing check, and a start whose health check still hasn't passed
+  after `health.starting_grace`.
 - Image updates. Each one records the reference, ID, digest, version and revision of both the old and the new image,
   and a pin of the old image (`repo@sha256:…`) to roll back to. contmon keeps the digest from when it first saw the
   image, because image updaters usually delete the old image.

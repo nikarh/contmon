@@ -1249,3 +1249,45 @@ fn acknowledged_removal() {
     h.wait(10_000);
     assert!(!h.slot("name:db").archived(h.now, &h.state.settings));
 }
+
+#[test]
+fn starting_too_long() {
+    let mut h = Host::new();
+    h.create(
+        "c1",
+        "app",
+        Some("site"),
+        "app",
+        "sha256:img1",
+        "unless-stopped",
+    );
+    h.start("c1");
+    h.health("c1", "starting");
+    h.take();
+    h.wait(4 * MINUTE);
+    h.tick();
+    assert_eq!(h.take(), []);
+    h.wait(2 * MINUTE);
+    h.tick();
+    let events = h.take_events();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].kind, Kind::Health);
+    assert_eq!(events[0].severity, Severity::Warning);
+    assert_eq!(events[0].message, "Health check not passed after 6m 0s");
+    assert_eq!(events[0].data["status"], "starting");
+    assert_eq!(events[0].container.as_deref(), Some("c1"));
+    // Once per start.
+    h.wait(10 * MINUTE);
+    h.tick();
+    assert_eq!(h.take(), []);
+    h.health("c1", "healthy");
+    assert_eq!(h.take(), [(Kind::Health, Severity::Info)]);
+    // A new start that takes too long is reported again.
+    h.stop("c1");
+    h.start("c1");
+    h.health("c1", "starting");
+    h.take();
+    h.wait(6 * MINUTE);
+    h.tick();
+    assert_eq!(h.take(), [(Kind::Health, Severity::Warning)]);
+}

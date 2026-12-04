@@ -369,6 +369,10 @@ pub struct Slot {
     /// the same status, with a container started before that, it has been in it all along.
     #[serde(default)]
     pub before_unknown: Option<(Status, i64)>,
+    /// The start (its `status_since`) whose health check not passing within [`Settings::starting_grace`] was
+    /// reported, so that it is reported once.
+    #[serde(default)]
+    pub starting_reported: Option<i64>,
 }
 
 impl Slot {
@@ -740,6 +744,7 @@ impl State {
                 instances: 0,
                 ephemeral: true,
                 before_unknown: None,
+                starting_reported: None,
             },
         );
         fx.push(Effect::SaveSlot(id));
@@ -1666,11 +1671,12 @@ impl State {
         let settings = self.settings.clone();
         let ids: Vec<i64> = self.slots.keys().copied().collect();
         for slot_id in ids {
-            let running = self
+            let primary = self
                 .slots
                 .get(&slot_id)
-                .and_then(|s| s.primary(&self.containers))
-                .is_some_and(|c| c.state == "running");
+                .and_then(|s| s.primary(&self.containers));
+            let running = primary.is_some_and(|c| c.state == "running");
+            let primary = primary.map(|c| c.id.clone());
             let Some(slot) = self.slots.get_mut(&slot_id) else {
                 continue;
             };
@@ -1720,6 +1726,7 @@ impl State {
                     );
                 }
             }
+            changed |= Self::starting_too_long(slot, primary.as_deref(), now, &settings, fx);
             if let Some(since) = slot.empty_since
                 && !slot.removal_reported
                 && now - since >= REMOVED_AFTER
@@ -1747,6 +1754,35 @@ impl State {
                 self.refresh(slot_id, now, fx);
             }
         }
+    }
+
+    /// A start whose health check hasn't passed for longer than it should take: reported once per start.
+    fn starting_too_long(
+        slot: &mut Slot,
+        container: Option<&str>,
+        now: i64,
+        settings: &Settings,
+        fx: &mut Vec<Effect>,
+    ) -> bool {
+        let since = slot.status_since;
+        if slot.status != Status::Starting
+            || now - since <= settings.starting_grace
+            || slot.starting_reported == Some(since)
+        {
+            return false;
+        }
+        slot.starting_reported = Some(since);
+        Self::emit(
+            fx,
+            slot.id,
+            container,
+            now,
+            Kind::Health,
+            Severity::Warning,
+            format!("Health check not passed after {}", duration(now - since)),
+            json!({ "status": "starting", "since": since }),
+        );
+        true
     }
 
     fn newest(&mut self, slot_id: i64, image: Option<ImageInfo>, fx: &mut Vec<Effect>) {
