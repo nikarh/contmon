@@ -23,6 +23,8 @@ const DEPENDS_ON: &str = "com.docker.compose.depends_on";
 pub const ROLE_LABEL: &str = "contmon.role";
 /// `contmon.ignore=true`: not tracked at all.
 pub const IGNORE_LABEL: &str = "contmon.ignore";
+/// `contmon.notify=false`: tracked, but no notifications are sent for it.
+pub const NOTIFY_LABEL: &str = "contmon.notify";
 
 /// Services run all the time; one-shots run to completion (migrations, setup jobs) and are fine once they exited
 /// successfully.

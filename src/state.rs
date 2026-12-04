@@ -599,7 +599,7 @@ fn signal_name(signal: &str) -> String {
     name.to_owned()
 }
 
-fn duration(ms: i64) -> String {
+pub fn duration(ms: i64) -> String {
     let s = ms / 1000;
     match s {
         ..60 => format!("{s}s"),

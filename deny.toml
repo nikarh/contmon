@@ -21,7 +21,9 @@ ignore = []
 [licenses]
 version = 2
 confidence-threshold = 0.93
-allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "Unicode-3.0", "Zlib"]
+# ISC: aws-lc-rs, rustls-webpki, untrusted (TLS for notifications). CDLA-Permissive-2.0: webpki-roots, Mozilla's CA
+# certificates, built in because the image has no CA store of its own.
+allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "Unicode-3.0", "Zlib", "ISC", "CDLA-Permissive-2.0"]
 
 [bans]
 multiple-versions = "deny"

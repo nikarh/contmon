@@ -234,6 +234,54 @@ impl Host {
             .collect()
     }
 
+    /// A full comparison with Docker.
+    fn sync(&mut self) {
+        let all = self
+            .docker
+            .values()
+            .map(|i| (i.clone(), Some(Self::image(&i.image, "1"))))
+            .collect();
+        self.observe(Observation::Sync(all));
+    }
+
+    /// contmon stops now and starts `after` later: the state as storage keeps it, what happened meanwhile unknown
+    /// until the first comparison.
+    fn restart(&mut self, after: i64) {
+        let slots: Vec<Slot> = self
+            .state
+            .slots
+            .values()
+            .map(|s| serde_json::from_value(serde_json::to_value(s).unwrap()).unwrap())
+            .collect();
+        let containers: Vec<Instance> = self
+            .state
+            .containers
+            .values()
+            .map(|c| serde_json::from_value(serde_json::to_value(c).unwrap()).unwrap())
+            .collect();
+        let images = std::mem::take(&mut self.state.images);
+        let mut state = State::new(self.state.settings.clone());
+        for slot in slots {
+            state.restore_slot(slot);
+        }
+        for container in containers {
+            state.restore_container(container);
+        }
+        state.images = images;
+        self.state = state;
+        let stopped = self.now;
+        self.wait(after);
+        self.effects.extend(self.state.unknown_since(stopped));
+    }
+
+    /// The alerts of the events since the last call.
+    fn take_alerts(&mut self) -> Vec<crate::notify::Alert> {
+        self.take_events()
+            .iter()
+            .filter_map(|e| crate::notify::classify(e.kind, e.severity, &e.data))
+            .collect()
+    }
+
     fn take_events(&mut self) -> Vec<NewEvent> {
         self.effects.clear();
         std::mem::take(&mut self.events)
@@ -1290,4 +1338,105 @@ fn starting_too_long() {
     h.wait(6 * MINUTE);
     h.tick();
     assert_eq!(h.take(), [(Kind::Health, Severity::Warning)]);
+}
+
+/// What was known when contmon stopped isn't news when it starts again: the first comparison derives no event of
+/// it, so no alert is sent again. What happened while it was stopped is.
+#[test]
+fn no_alert_again_after_a_restart() {
+    use crate::notify::Alert;
+    let mut h = Host::new();
+    // A failing health check, a failed one-shot, a restart loop, a start that takes too long, an OOM kill.
+    for (id, name, restart) in [
+        ("c1", "web", "always"),
+        ("c2", "migrate", "no"),
+        ("c3", "worker", "always"),
+        ("c4", "slow", "always"),
+        ("c5", "cache", "always"),
+        ("c6", "api", "always"),
+    ] {
+        h.create(id, name, Some("site"), name, "sha256:img1", restart);
+        h.start(id);
+    }
+    h.wait(MINUTE);
+    h.health("c1", "unhealthy");
+    h.die("c2", 1, false);
+    for _ in 0..3 {
+        h.wait(10_000);
+        h.crash("c3", 1);
+    }
+    h.health("c4", "starting");
+    h.with("c5", |i| i.state.oom_killed = true);
+    h.send("c5", "oom", &[]);
+    h.die("c5", 137, false);
+    h.wait(6 * MINUTE);
+    h.tick();
+    let mut alerts = h.take_alerts();
+    alerts.sort();
+    assert_eq!(
+        alerts,
+        [
+            // The one-shot, and the worker's three crashes (the limiter holds back the second and the third).
+            Alert::Crash,
+            Alert::Crash,
+            Alert::Crash,
+            Alert::Crash,
+            Alert::Oom,
+            Alert::Oom,
+            Alert::Loop,
+            Alert::Unhealthy,
+            Alert::Starting
+        ]
+    );
+    assert_eq!(h.slot("compose:site/worker").status, Status::Looping);
+
+    // Stopped for a while, nothing changed: nothing to tell.
+    h.restart(2 * MINUTE);
+    h.sync();
+    h.tick();
+    assert_eq!(h.take_alerts(), []);
+    assert_eq!(h.slot("compose:site/web").status, Status::Unhealthy);
+    assert_eq!(h.slot("compose:site/slow").status, Status::Starting);
+    assert_eq!(h.slot("compose:site/worker").status, Status::Looping);
+    // A second comparison neither.
+    h.sync();
+    assert_eq!(h.take_alerts(), []);
+
+    // Stopped again; meanwhile the API crashed, the one-shot ran and failed once more, and the worker's loop
+    // ended.
+    h.wait(MINUTE);
+    let stopped = h.now;
+    h.restart(0);
+    h.wait(MINUTE);
+    let now = iso(h.now);
+    h.with("c6", |i| {
+        i.state.status = "exited".into();
+        i.state.running = false;
+        i.state.exit_code = 2;
+        i.state.finished_at = now.clone();
+    });
+    h.with("c2", |i| {
+        i.state.started_at = iso(stopped + 1000);
+        i.state.finished_at = now;
+        i.state.exit_code = 1;
+    });
+    h.wait(MINUTE);
+    h.sync();
+    h.tick();
+    let events = h.take_events();
+    let alerts: Vec<(Alert, bool)> = events
+        .iter()
+        .filter_map(|e| {
+            crate::notify::classify(e.kind, e.severity, &e.data)
+                .map(|a| (a, e.data["missed"] == true))
+        })
+        .collect();
+    assert_eq!(
+        alerts,
+        [
+            (Alert::Crash, true),
+            (Alert::Crash, true),
+            (Alert::LoopEnded, false)
+        ]
+    );
 }

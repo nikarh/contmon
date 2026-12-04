@@ -54,6 +54,39 @@ minutes after that. From these it records:
 - What happened while contmon wasn't running. These events are marked as seen afterwards, and the gap shows as "not
   watched" on the timeline.
 
+### Notifications
+
+contmon can send push notifications through an [ntfy](https://ntfy.sh) server, your own or a public one. Set
+`notify.url` to turn them on. It sends a notification when:
+
+| Alert | Sent when | Priority |
+| --- | --- | --- |
+| `crash` | A service exits without being asked to (with a non-zero code, or with 0 when it should keep running), is killed by a SIGKILL nobody sent, or a one-shot fails. Restarts that happened while contmon wasn't watching count too. | high |
+| `oom` | A container is killed for running out of memory. | high |
+| `loop` | A restart loop starts. | high |
+| `unhealthy` | A health check starts failing. The notification includes the check's output. | high |
+| `starting` | A container is still starting after `health.starting_grace`, because its health check hasn't passed. | default |
+| `loop_ended` | A restart loop ends. | off |
+| `healthy` | A container that was unhealthy or slow to start passes its health check. | off |
+| `removed` | A service has had no container for a minute. | off |
+
+Each notification is titled with the container's name and what happened, like `web: out of memory`. Its text has
+the details: the exit code, the health check's output, the number of restarts in the last day, and the Docker host's
+name. When `notify.link` is set, tapping the notification opens the container's page.
+
+A restart loop gives one notification for its first crash and one for the loop, not one per crash. In general each
+alert is sent at most once per container within `notify.cooldown`. Repeats within that time are held back and sent
+as one notification at the end of it, which says how many there were. A recovery (`healthy`, `loop_ended`) is sent
+only for a failure that was notified, so a health check that keeps flapping sends at most two notifications per
+cooldown.
+
+contmon sends a notification only for an event it records for the first time. After a restart it doesn't notify
+about failures it already knew of, but it does notify about the ones that happened while it wasn't running. The
+monitor never waits for ntfy: notifications are queued, and one that can't be delivered is retried for ten minutes
+and then dropped with a warning in the log.
+
+`contmon notify-test` sends a test notification with the configured settings, to check them.
+
 ### Health over time
 
 contmon keeps each container's status as a timeline. The status page shows the last day, week, month or quarter of
@@ -88,6 +121,7 @@ labels. contmon stores only a hash of the environment values a container sets, s
 | --- | --- |
 | `contmon.role=oneshot` or `contmon.role=service` | Sets whether the container is a one-shot or a service, when contmon guesses wrong. |
 | `contmon.ignore=true` | contmon doesn't track the container. |
+| `contmon.notify=false` | contmon tracks the container but sends no notifications about it. |
 
 ## Configuration
 
@@ -107,7 +141,32 @@ override the file. Every setting has a default.
 | `health.starting_grace` | | `5m` | A container still starting after this long (its health check hasn't passed yet) is a problem. |
 | `health.archive_after` | | `7d` | Containers removed this long ago are hidden unless you ask for them. The page of a removed container can archive it sooner, when the removal was intended. |
 
+| `notify.url` | `CONTMON_NOTIFY_URL` | | The ntfy server's URL, such as `https://ntfy.example.org` or `http://ntfy`. Notifications are off while it is unset. |
+| `notify.topic` | `CONTMON_NOTIFY_TOPIC` | `contmon` | The topic to publish to. |
+| `notify.token` | `CONTMON_NOTIFY_TOKEN` | | An ntfy access token, sent as `Authorization: Bearer <token>`. |
+| `notify.token_file` | `CONTMON_NOTIFY_TOKEN_FILE` | | A file that holds the token, such as a Docker secret. It is read once at start. `notify.token` takes precedence. |
+| `notify.link` | `CONTMON_NOTIFY_LINK` | | contmon's own URL, such as `https://contmon.example.org`. Notifications then link to the container's page. |
+| `notify.cooldown` | `CONTMON_NOTIFY_COOLDOWN` | `10m` | How often the same alert is sent for one container at most. |
+| `notify.exclude` | `CONTMON_NOTIFY_EXCLUDE` | | Containers to send no notifications about: their names, or `project/service` for Compose services. The variable takes a comma-separated list. |
+| `notify.alerts.<alert>` | `CONTMON_NOTIFY_ALERTS` | see [Notifications](#notifications) | `off`, `on`, or the alert's ntfy priority: `min`, `low`, `default`, `high`, `urgent`, or `1` to `5`. `on` uses the alert's own priority, which is `low` for `healthy` and `loop_ended` and `default` for `removed`. The variable takes a comma-separated list, such as `crash=urgent,healthy=on`, and adds to the file's. |
+
 Durations are written like `90s`, `10m`, `2h` or `7d`.
+
+A configuration file with notifications looks like this:
+
+```toml
+[notify]
+url = "https://ntfy.example.org"
+topic = "contmon"
+token_file = "/run/secrets/ntfy-token"
+link = "https://contmon.example.org"
+exclude = ["playground"]
+
+[notify.alerts]
+crash = "urgent"
+starting = "off"
+healthy = "on"
+```
 
 ## Docker access
 
@@ -212,3 +271,7 @@ most:
 ## License
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT) at your option.
+
+The binary includes Mozilla's root certificates, through [webpki-roots](https://github.com/rustls/webpki-roots), to
+check the certificates of ntfy servers. They are available under the
+[Community Data License Agreement – Permissive, Version 2.0](https://cdla.dev/permissive-2-0/).

@@ -11,7 +11,8 @@ use tokio::sync::{broadcast, mpsc};
 use crate::db::{Db, EventRow, Write};
 use crate::docker::{self, Docker};
 use crate::model::{DockerEvent, Inspect};
-use crate::state::{Effect, ImageInfo, Observation, Observed, State, split_ref};
+use crate::notify::{self, Notifier};
+use crate::state::{Effect, ImageInfo, Kind, Observation, Observed, Severity, State, split_ref};
 use crate::time::now_ms;
 
 const TICK: Duration = Duration::from_secs(15);
@@ -49,16 +50,18 @@ pub struct Shared {
     pub live: broadcast::Sender<Live>,
     pub docker: RwLock<DockerStatus>,
     pub retention: i64,
+    pub notifier: Option<Notifier>,
 }
 
 impl Shared {
-    pub fn new(state: State, db: Db, retention: i64) -> Self {
+    pub fn new(state: State, db: Db, retention: i64, notifier: Option<Notifier>) -> Self {
         Self {
             state: RwLock::new(state),
             db,
             live: broadcast::channel(256).0,
             docker: RwLock::new(DockerStatus::default()),
             retention,
+            notifier,
         }
     }
 
@@ -81,11 +84,51 @@ impl Shared {
         }
         match self.db.write(writes).await {
             Ok(events) => {
+                self.notify(&events);
                 if !slots.is_empty() || !events.is_empty() {
                     let _ = self.live.send(Live { slots, events });
                 }
             }
             Err(e) => tracing::error!(error = %e, "Saving failed"),
+        }
+    }
+
+    /// Alerts for the events just saved: only events derived anew are, so what was known before isn't sent again.
+    fn notify(&self, events: &[EventRow]) {
+        let Some(notifier) = &self.notifier else {
+            return;
+        };
+        if events.is_empty() {
+            return;
+        }
+        let host = self.docker.read().map_or_default(|d| d.host.clone());
+        let Ok(state) = self.state.read() else {
+            return;
+        };
+        for row in events {
+            let Some(kind) = Kind::parse(&row.kind) else {
+                continue;
+            };
+            let Some(slot) = state.slots.get(&row.slot) else {
+                continue;
+            };
+            let data = serde_json::from_str(&row.data).unwrap_or_default();
+            // The labels of the event's container, else of the newest one.
+            let labels = row
+                .container
+                .as_ref()
+                .and_then(|id| state.containers.get(id))
+                .map(|c| &c.snapshot.labels)
+                .or_else(|| slot.last.as_ref().map(|l| &l.snapshot.labels));
+            let event = notify::Event {
+                kind,
+                severity: Severity::parse(&row.severity),
+                message: &row.message,
+                data: &data,
+            };
+            if let Some(notice) = notify::notice(&notifier.settings, event, slot, labels, &host) {
+                notifier.send(notice);
+            }
         }
     }
 
@@ -229,6 +272,10 @@ async fn session(shared: &Shared, docker: &Docker) -> Result<(), docker::Error> 
         .unwrap_or(info.server_version.clone());
 
     // Events first, so that nothing happens unseen between the sync and the stream.
+    // The host's name, for notifications of what the first comparison finds.
+    if let Ok(mut status) = shared.docker.write() {
+        status.host.clone_from(&info.name);
+    }
     let (tx, mut rx) = mpsc::channel::<DockerEvent>(4096);
     let stream_docker = docker.clone();
     let mut stream = tokio::spawn(async move { stream_docker.events(&tx).await });

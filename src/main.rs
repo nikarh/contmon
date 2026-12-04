@@ -9,6 +9,7 @@ mod docker;
 mod identity;
 mod model;
 mod monitor;
+mod notify;
 mod rpc;
 mod state;
 mod time;
@@ -37,6 +38,7 @@ contmon: watches Docker containers and keeps their history, with a web UI
 Usage:
   contmon [--config <file>]     Run (settings: the file, then CONTMON_* environment variables)
   contmon healthcheck           Exit 0 if the contmon on this machine answers (for HEALTHCHECK)
+  contmon notify-test           Send a test notification with the configured settings
   contmon --version
 ";
 
@@ -79,6 +81,7 @@ fn main() -> ExitCode {
     match command.as_deref() {
         None => runtime.block_on(run(config)),
         Some("healthcheck") => runtime.block_on(healthcheck(config.listen)),
+        Some("notify-test") => runtime.block_on(notify_test(&config)),
         Some(other) => fail(&format!("unknown command {other:?}\n\n{USAGE}")),
     }
 }
@@ -123,6 +126,17 @@ async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
     {
         std::fs::create_dir_all(dir)?;
     }
+    let notifier = match config.notify.settings()? {
+        Some(settings) => {
+            tracing::info!(
+                server = %settings.server.authority,
+                topic = %settings.topic,
+                "Sending notifications"
+            );
+            Some(notify::Notifier::start(settings)?)
+        }
+        None => None,
+    };
     let db = db::Db::open(&config.database).await?;
     let loaded = db.load().await?;
     let mut state = State::new(settings);
@@ -140,7 +154,7 @@ async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         database = %config.database.display(),
         "Loaded"
     );
-    let shared = Arc::new(Shared::new(state, db, retention));
+    let shared = Arc::new(Shared::new(state, db, retention, notifier));
     // What happened while contmon wasn't running is unknown, from when it last was.
     if let Some(heartbeat) = shared
         .db
@@ -219,5 +233,40 @@ async fn healthcheck(listen: SocketAddr) -> ExitCode {
         Ok(Ok(_)) => fail("unexpected answer"),
         Ok(Err(e)) => fail(&e.to_string()),
         Err(_) => fail("timed out"),
+    }
+}
+
+/// Sends a test message with the configured notification settings.
+async fn notify_test(config: &Config) -> ExitCode {
+    let settings = match config.notify.settings() {
+        Ok(Some(settings)) => settings,
+        Ok(None) => return fail("notifications are off: set notify.url (CONTMON_NOTIFY_URL)"),
+        Err(e) => return fail(&e.to_string()),
+    };
+    let client = match notify::Client::new(&settings) {
+        Ok(client) => client,
+        Err(e) => return fail(&e.to_string()),
+    };
+    let message = notify::Message {
+        topic: settings.topic.clone(),
+        title: "contmon: test notification".into(),
+        message: "contmon's notifications reach this topic.".into(),
+        priority: 3,
+        tags: vec!["white_check_mark".into(), "test".into()],
+        click: settings.link.clone(),
+    };
+    match client.send(&message).await {
+        Ok(()) => {
+            let _ = std::io::Write::write_all(
+                &mut std::io::stdout(),
+                format!(
+                    "contmon: sent a test notification to {}, topic {}\n",
+                    settings.server.authority, settings.topic
+                )
+                .as_bytes(),
+            );
+            ExitCode::SUCCESS
+        }
+        Err(e) => fail(&e.to_string()),
     }
 }
