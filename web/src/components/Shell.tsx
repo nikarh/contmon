@@ -6,6 +6,7 @@ import { href, type Screen } from '../lib/router'
 import { useTabBarAutoHide } from '../lib/useTabBarAutoHide'
 import { ConnectionBanner } from './ConnectionBanner'
 import classes from './Shell.module.css'
+import { Version } from './Version'
 
 interface Tab {
   screen: Screen
@@ -43,7 +44,7 @@ export function Shell({ screen, children }: { screen: Screen; children: ReactNod
   const offline = connection.state !== 'open' && connection.down
   const docker = meta.data?.docker
   let dot: 'open' | 'connecting' | 'closed' = 'open'
-  let status = docker?.host ?? 'Live'
+  let status = 'Live'
   if (offline) {
     dot = 'closed'
     status = 'Offline'
@@ -82,6 +83,9 @@ export function Shell({ screen, children }: { screen: Screen; children: ReactNod
             ))}
           </nav>
           <div className={classes.spacer} />
+          {meta.data !== undefined && (
+            <Version version={meta.data.version} docker={meta.data.docker} />
+          )}
           {/* A dot, its colour the connection's state; it pulses each time the server pushes an update. The
               remount (key) restarts the pulse. */}
           <div className={classes.connection} role="status" title={title} aria-label={status}>
