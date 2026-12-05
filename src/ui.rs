@@ -89,7 +89,6 @@ fn meta(shared: &Shared) -> Result<Meta, RpcError> {
         version: env!("CONTMON_VERSION").to_owned(),
         docker: DockerInfo {
             connected: docker.connected,
-            host: docker.host,
             version: docker.version,
             error: docker.error,
             since: docker.since,

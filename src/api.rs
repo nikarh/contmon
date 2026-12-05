@@ -175,6 +175,7 @@ pub struct TimelineParams {
 #[cfg_attr(test, derive(TS), ts(export, export_to = "model.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct Meta {
+    /// Contmon's version: `0.2.0`, or `0.2.0-dev+abc1234` for a build of main.
     pub version: String,
     pub docker: DockerInfo,
     pub settings: SettingsInfo,
@@ -185,7 +186,6 @@ pub struct Meta {
 #[serde(rename_all = "camelCase")]
 pub struct DockerInfo {
     pub connected: bool,
-    pub host: String,
     pub version: String,
     pub error: Option<String>,
     pub since: i64,

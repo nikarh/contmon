@@ -58,7 +58,7 @@ containerId: string | null, image: ImageRef | null, updateAvailable: ImageRef | 
  */
 restarts: number, lastRestart: number | null, loopSince: number | null, loopRestarts: number, grade: string | null, score: number | null, user: string | null, readOnly: boolean | null, memory: number | null, restartPolicy: string | null, imageSize: number | null, mounts: number, };
 
-export type DockerInfo = { connected: boolean, host: string, version: string, error: string | null, since: number, };
+export type DockerInfo = { connected: boolean, version: string, error: string | null, since: number, };
 
 export type Event = { id: number, 
 /**
@@ -131,7 +131,11 @@ export type LiveEvent = {
  */
 containers: Array<number>, events: Array<Event>, };
 
-export type Meta = { version: string, docker: DockerInfo, settings: SettingsInfo, };
+export type Meta = { 
+/**
+ * Contmon's version: `0.2.0`, or `0.2.0-dev+abc1234` for a build of main.
+ */
+version: string, docker: DockerInfo, settings: SettingsInfo, };
 
 /**
  * A mount of a container.
