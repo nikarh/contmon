@@ -236,17 +236,37 @@ WebSocket only if its `Origin` matches the `Host` or `X-Forwarded-Host` header. 
 `contmon healthcheck`.
 
 Images are published to `ghcr.io/nikarh/contmon`. Releases are tagged `X.Y.Z`, `X.Y` and `latest`, and the newest
-build of `main` is tagged `main` and `sha-<commit>`.
+build of `main` is tagged `main`. Each build of `main` is also tagged `sha-<commit>` and with its version, such as
+`0.2.0-dev.205-abc1234`: the number of commits up to it, then the commit (`contmon --version` says
+`0.2.0-dev.205+abc1234`; tags can't have `+`). Every tag comes in two variants, both for x86_64 and neither with a
+shell or anything else of a distribution:
+
+| Tags | |
+| --- | --- |
+| `latest`, `X.Y.Z`, `X.Y`, `main`, ... | Contmon linked against glibc, with glibc's loader and the few libraries it needs (from Debian). The default |
+| `latest-musl`, `X.Y.Z-musl`, `X.Y-musl`, `main-musl`, ... | The static musl binary alone |
+
+The musl build links [mimalloc](https://github.com/microsoft/mimalloc) in place of musl's allocator, which is slow
+and keeps the memory a long-running program frees; Contmon and SQLite both allocate with it. It runs with mimalloc's
+defaults, which can be changed with its [environment variables](https://microsoft.github.io/mimalloc/environment.html)
+(for example `MIMALLOC_PURGE_DELAY=0` hands freed memory back at once). The glibc build uses glibc's allocator.
 
 ### Without Docker
 
-Every [release](https://github.com/nikarh/contmon/releases) includes a static binary for x86_64 Linux with no
-dependencies, and the `latest` pre-release has the newest build of `main`. `SHA256SUMS.asc` is a signature of the
-checksums, so you can verify a download:
+Every [release](https://github.com/nikarh/contmon/releases) includes both builds for x86_64 Linux, the same as in
+the images, and the `latest` pre-release has the newest build of `main`:
+
+| File | |
+| --- | --- |
+| `contmon-x86_64-linux-gnu` | Linked against glibc: needs glibc 2.31 or later (Debian 11, Ubuntu 20.04 and newer) |
+| `contmon-x86_64-linux-musl` | Static, with no dependencies; allocates with mimalloc (see above) |
+
+Each also comes as a `.tar.gz` with the README and the licenses. `SHA256SUMS.asc` is a signature of the checksums, so
+you can verify a download:
 
 ```sh
 base=https://github.com/nikarh/contmon/releases/latest/download
-curl -fL -O "$base/contmon-x86_64-unknown-linux-musl" -O "$base/SHA256SUMS" -O "$base/SHA256SUMS.asc"
+curl -fL -O "$base/contmon-x86_64-linux-gnu" -O "$base/SHA256SUMS" -O "$base/SHA256SUMS.asc"
 curl -fL https://raw.githubusercontent.com/nikarh/contmon/main/docs/signing-key.asc | gpg --import
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS

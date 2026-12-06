@@ -1,5 +1,5 @@
-//! Sets `CONTMON_VERSION` (the package version plus `CONTMON_VERSION_SUFFIX`, e.g. `-dev+abc1234` for builds of main)
-//! and embeds the built frontend (`web/dist`) into the binary. Without it, the binary still builds and serves a
+//! Sets `CONTMON_VERSION` (the package version plus `CONTMON_VERSION_SUFFIX`, e.g. `-dev.205+abc1234` for builds of
+//! main) and embeds the built frontend (`web/dist`) into the binary. Without it, the binary still builds and serves a
 //! placeholder page, so that the backend can be developed without node.
 
 use std::fmt::Write as _;

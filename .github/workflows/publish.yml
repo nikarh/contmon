@@ -1,8 +1,10 @@
 name: Publish
 
-# Builds the static binary once, then: pushes the container image to ghcr.io, and signs and uploads the release files.
+# Builds the binaries once, then: pushes the container images to ghcr.io, and signs and uploads the release files.
 # Runs when a release is published (images `X.Y.Z`, `X.Y` and `latest`), and for the `latest` pre-release when the
-# Latest workflow calls it (images `main` and `sha-<commit>`). Run by hand, it publishes a release's tag again.
+# Latest workflow calls it (images `main`, `sha-<commit>` and the version, e.g. `0.2.0-dev.205-abc1234`). The plain
+# tags are Contmon linked against glibc; the same tags with `-musl` the static musl binary alone. Run by hand, it
+# publishes a release's tag again.
 on:
   release:
     types: [published]
@@ -12,7 +14,7 @@ on:
         type: string
         required: true
       version-suffix:
-        description: Appended to the version from Cargo.toml, e.g. -dev+abc1234
+        description: Appended to the version from Cargo.toml, e.g. -dev.205+abc1234 (commits up to it, and the commit)
         type: string
         default: ""
   workflow_dispatch:
@@ -26,7 +28,6 @@ permissions:
 
 env:
   TAG: ${{ inputs.tag || github.event.release.tag_name }}
-  TARGET: x86_64-unknown-linux-musl
   IMAGE: ghcr.io/nikarh/contmon
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
@@ -51,82 +52,91 @@ jobs:
       - name: Check the tag matches the version
         if: startsWith(env.TAG, 'v')
         run: test "$TAG" = "v$(sed -n '/^\[package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml)"
-      - name: Install the toolchain
-        run: |
-          sudo apt-get install -y --no-install-recommends musl-tools
-          rustup toolchain install
-          rustup target add "$TARGET"
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: ${{ env.TARGET }}
+          key: zig-${{ hashFiles('mise.toml') }}
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          install_args: node
+          install_args: node zig github:rust-cross/cargo-zigbuild
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.npm
           key: npm-${{ hashFiles('web/package-lock.json') }}
-      - name: Build the static binary with the frontend embedded
+      - name: Build the binaries with the frontend embedded
         env:
           CONTMON_VERSION_SUFFIX: ${{ inputs.version-suffix }}
         run: |
           set -euo pipefail
-          mise run web:build
-          cargo build --locked --release --target "$TARGET"
-          bin="target/$TARGET/release/contmon"
-          "$bin" --version
+          # Builds the frontend first; checks both binaries report the version.
+          mise run package
 
-          mkdir -p out contmon
-          cp "$bin" "out/contmon-$TARGET"
-          cp "$bin" README.md LICENSE-MIT LICENSE-APACHE contmon/
-          tar -czf "out/contmon-$TARGET.tar.gz" contmon
-
-          root=ci-rootfs
-          mkdir -p "$root"
-          install -m 755 "$bin" "$root/contmon"
-          # A new named volume copies this mode, so any uid can create the database.
-          mkdir -m 1777 "$root/data"
-      - name: Build the image
-        run: |
-          docker build -f Dockerfile.ci -t contmon:ci \
-            --label "org.opencontainers.image.version=$("target/$TARGET/release/contmon" --version | cut -d' ' -f2)" \
-            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
-      - name: Check it runs read-only, without capabilities, as nobody, and reaches Docker
+          for variant in gnu musl; do
+            root=ci-rootfs/amd64-$variant
+            mkdir -p "$root"
+            install -m 755 "out/contmon-x86_64-linux-$variant" "$root/contmon"
+            # A new named volume copies this mode, so any uid can create the database.
+            mkdir -m 1777 "$root/data"
+          done
+          ldd ci-rootfs/amd64-gnu/contmon | grep -q 'libc.so.6 =>'
+          if ldd ci-rootfs/amd64-musl/contmon > /dev/null 2>&1; then echo "the musl binary isn't static" >&2; exit 1; fi
+      - name: Build the images
         run: |
           set -euo pipefail
-          docker run -d --name contmon --read-only --cap-drop=ALL --security-opt no-new-privileges \
-            --group-add "$(stat -c %g /var/run/docker.sock)" -v /var/run/docker.sock:/var/run/docker.sock:ro \
-            -v data:/data -p 127.0.0.1:8080:8080 contmon:ci
-          for _ in $(seq 40); do
-            if docker exec contmon /contmon healthcheck \
-              && curl -fsS http://127.0.0.1:8080/api/health | jq -e '.docker == true'; then
-              exit 0
-            fi
-            sleep 0.5
+          for variant in gnu musl; do
+            docker build -f Dockerfile.ci --build-arg TARGETARCH=amd64 --build-arg VARIANT=$variant -t contmon:$variant \
+              --label "org.opencontainers.image.version=$(out/contmon-x86_64-linux-musl --version | cut -d' ' -f2)" \
+              --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
+            # A library the image lacks fails here, not where it's deployed.
+            docker run --rm contmon:$variant --version
           done
-          docker logs contmon
-          exit 1
-      - name: Push the image
+      - name: Check both run read-only, without capabilities, as nobody, and reach Docker
+        run: |
+          set -euo pipefail
+          check() {
+            docker run -d --name contmon --read-only --cap-drop=ALL --security-opt no-new-privileges \
+              --group-add "$(stat -c %g /var/run/docker.sock)" -v /var/run/docker.sock:/var/run/docker.sock:ro \
+              -v "data-$1:/data" -p 127.0.0.1:8080:8080 "contmon:$1"
+            for _ in $(seq 40); do
+              if docker exec contmon /contmon healthcheck \
+                && curl -fsS http://127.0.0.1:8080/api/health | jq -e '.docker == true'; then
+                docker rm -f contmon > /dev/null
+                return 0
+              fi
+              sleep 0.5
+            done
+            docker logs contmon
+            return 1
+          }
+          for variant in gnu musl; do
+            check "$variant"
+          done
+      - name: Push the images
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [[ $TAG == latest ]]; then
-            tags=(main "sha-$(git rev-parse HEAD)")
+            # The version too, with + as - (tags can't have +): 0.2.0-dev.205+abc1234 is 0.2.0-dev.205-abc1234.
+            version=$(out/contmon-x86_64-linux-musl --version | cut -d' ' -f2)
+            tags=(main "sha-$(git rev-parse HEAD)" "${version//+/-}")
           else
             version=${TAG#v}
             tags=("$version" "${version%.*}" latest)
           fi
           docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
-          for tag in "${tags[@]}"; do
-            docker tag contmon:ci "$IMAGE:$tag"
-            docker push "$IMAGE:$tag"
+          # glibc under the plain tags, musl under the same with -musl.
+          for variant in gnu musl; do
+            suffix=
+            [[ $variant == gnu ]] || suffix=-$variant
+            for tag in "${tags[@]}"; do
+              docker tag contmon:$variant "$IMAGE:$tag$suffix"
+              docker push "$IMAGE:$tag$suffix"
+            done
+            digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:${tags[0]}$suffix")
+            echo "Pushed \`$IMAGE\` ($variant): ${tags[*]/%/$suffix}, digest \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+            echo >> "$GITHUB_STEP_SUMMARY"
           done
-          {
-            echo "Pushed \`$IMAGE\`: ${tags[*]}"
-            echo
-            echo "Digest: \`$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:${tags[0]}")\`"
-          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist

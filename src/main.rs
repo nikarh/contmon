@@ -16,6 +16,13 @@ mod time;
 mod ui;
 mod web;
 
+/// The static musl build has mimalloc in place of musl's malloc (libmimalloc-sys's `override`), for Rust and SQLite
+/// alike: musl's allocator is slow and keeps the memory a long-running program frees. Named here so that it is linked
+/// at all; Rust's system allocator calls malloc, so no `#[global_allocator]` is needed. The glibc build keeps glibc's
+/// allocator.
+#[cfg(target_env = "musl")]
+extern crate libmimalloc_sys as _;
+
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::ExitCode;
