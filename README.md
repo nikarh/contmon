@@ -243,7 +243,7 @@ variants, neither with a shell or anything else of a distribution:
 
 | Tags | |
 | --- | --- |
-| `latest`, `X.Y.Z`, `X.Y`, `main`, ... | Contmon linked against glibc, with glibc's loader and the few libraries it needs (from Debian). The default |
+| `latest`, `X.Y.Z`, `X.Y`, `main`, ... | Contmon linked against glibc, with glibc's loader and the few libraries it needs (from Debian), and Debian's record of the `libc6` package they come from, so image scanners see which glibc it is. The default |
 | `latest-musl`, `X.Y.Z-musl`, `X.Y-musl`, `main-musl`, ... | The static musl binary alone |
 
 The musl build links [mimalloc](https://github.com/microsoft/mimalloc) in place of musl's allocator, which is slow

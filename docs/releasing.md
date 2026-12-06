@@ -8,10 +8,11 @@
 2. Review and merge it. The **Release** workflow tags the merge commit and creates the GitHub release with the notes.
 3. The **Publish** workflow builds the binaries for x86_64 and aarch64 with the frontend embedded (`mise run package`
    and `scripts/package.sh aarch64`, with zig and cargo-auditable, which embeds the list of crates in each binary: for
-   each arch, one linked against glibc 2.28, one static with musl and mimalloc), wraps each in a `FROM scratch` image (the glibc one with glibc's loader and libraries), checks the amd64
-   ones run read-only without capabilities and reach Docker and that the glibc ones have every library their binary
-   needs, pushes them for linux/amd64 and linux/arm64 to `ghcr.io/nikarh/contmon` as `X.Y.Z`, `X.Y` and `latest`
-   (glibc) and the same with `-musl`, writes `SHA256SUMS` and its GPG signature, and uploads everything to the
+   each arch, one linked against glibc 2.28, one static with musl and mimalloc), wraps each in a `FROM scratch` image
+   (the glibc one with glibc's loader and libraries, and the `libc6` package's dpkg record for scanners), checks the
+   amd64 ones run read-only without capabilities and reach Docker and that the glibc ones have every library their
+   binary needs, pushes them for linux/amd64 and linux/arm64 to `ghcr.io/nikarh/contmon` as `X.Y.Z`, `X.Y` and
+   `latest` (glibc) and the same with `-musl`, writes `SHA256SUMS` and its GPG signature, and uploads everything to the
    release.
 
 Every push to `main` also updates the `latest` pre-release (the **Latest** workflow): the tag moves to the new
