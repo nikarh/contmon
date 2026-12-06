@@ -69,8 +69,9 @@ jobs:
           CONTMON_VERSION_SUFFIX: ${{ inputs.version-suffix }}
         run: |
           set -euo pipefail
-          # Builds the frontend first. Checks each binary is of its arch, the glibc one dynamic and the musl one static
-          # with mimalloc, and that the x86_64 ones report the version.
+          # Builds the frontend first. Checks each binary is of its arch, the glibc one dynamic, needing glibc 2.28 at
+          # most and no library but glibc's, the musl one static with mimalloc, and that the x86_64 ones report the
+          # version.
           mise run package
           # Cross-built on this runner.
           scripts/package.sh aarch64

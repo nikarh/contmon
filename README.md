@@ -258,7 +258,7 @@ same as in the images, and the `latest` pre-release has the newest build of `mai
 
 | File | |
 | --- | --- |
-| `contmon-x86_64-linux-gnu.tar.gz`, `contmon-aarch64-linux-gnu.tar.gz` | Linked against glibc: needs glibc 2.31 or later (Debian 11, Ubuntu 20.04 and newer) |
+| `contmon-x86_64-linux-gnu.tar.gz`, `contmon-aarch64-linux-gnu.tar.gz` | Linked against glibc: needs glibc 2.28 or later (RHEL/Alma/Rocky 8, Debian 10, Ubuntu 18.10 and newer) |
 | `contmon-x86_64-linux-musl.tar.gz`, `contmon-aarch64-linux-musl.tar.gz` | Static, with no dependencies; allocates with mimalloc (see above) |
 
 Each archive holds the `contmon` executable, the README and the licenses, with no directory around them, so this

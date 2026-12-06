@@ -3,7 +3,7 @@
 node = "26.13.1"
 git-cliff = "2.14.2"
 cargo-deny = "0.22.2"
-# Release builds (glibc 2.31 and static musl, the bundled SQLite included), and the static builds the end-to-end VM
+# Release builds (glibc 2.28 and static musl, the bundled SQLite included), and the static builds the end-to-end VM
 # runs.
 zig = "0.17.1"
 "github:rust-cross/cargo-zigbuild" = "0.24.1"

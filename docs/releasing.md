@@ -7,7 +7,7 @@
    request titled `Release vX.Y.Z` with the release notes as its body.
 2. Review and merge it. The **Release** workflow tags the merge commit and creates the GitHub release with the notes.
 3. The **Publish** workflow builds the binaries for x86_64 and aarch64 with the frontend embedded (`mise run package`
-   and `scripts/package.sh aarch64`, with zig: for each, one linked against glibc 2.31, one static with musl and
+   and `scripts/package.sh aarch64`, with zig: for each, one linked against glibc 2.28, one static with musl and
    mimalloc), wraps each in a `FROM scratch` image (the glibc one with glibc's loader and libraries), checks the amd64
    ones run read-only without capabilities and reach Docker and that the glibc ones have every library their binary
    needs, pushes them for linux/amd64 and linux/arm64 to `ghcr.io/nikarh/contmon` as `X.Y.Z`, `X.Y` and `latest`
@@ -26,7 +26,7 @@ newest file:
 
 | Asset | Contents |
 | --- | --- |
-| `contmon-x86_64-linux-gnu.tar.gz`, `contmon-aarch64-linux-gnu.tar.gz` | The binary linked against glibc (2.31 or later) |
+| `contmon-x86_64-linux-gnu.tar.gz`, `contmon-aarch64-linux-gnu.tar.gz` | The binary linked against glibc (2.28 or later) |
 | `contmon-x86_64-linux-musl.tar.gz`, `contmon-aarch64-linux-musl.tar.gz` | The static binary (musl, with mimalloc) |
 | `SHA256SUMS`, `SHA256SUMS.asc` | Checksums of all of the above and their detached GPG signature |
 
