@@ -12,8 +12,9 @@
    (the glibc one with glibc's loader and libraries, and the `libc6` package's dpkg record for scanners), checks the
    amd64 ones run read-only without capabilities and reach Docker and that the glibc ones have every library their
    binary needs, pushes them for linux/amd64 and linux/arm64 to `ghcr.io/nikarh/contmon` as `X.Y.Z`, `X.Y` and
-   `latest` (glibc) and the same with `-musl`, with BuildKit's SBOM and provenance attestations, writes `SHA256SUMS`
-   and its GPG signature, and uploads everything to the release.
+   `latest` (glibc) and the same with `-musl`, with BuildKit's SBOM and provenance attestations, signs GitHub
+   attestations of the provenance and the SBOM of each image (pushed to the registry too) and each archive, writes
+   `SHA256SUMS` and its GPG signature, and uploads everything to the release.
 
 Every push to `main` also updates the `latest` pre-release (the **Latest** workflow): the tag moves to the new
 commit, the notes list the unreleased changes, and Publish uploads the same files, signed the same way, with the
