@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Release builds of Contmon (with the frontend embedded), which are also the binaries of the two images. Built twice,
-# with zig as the linker: one linked against glibc, which needs glibc 2.31 or later (Debian 11, Ubuntu 20.04) and gets
-# glibc's allocator, for the default image; and one static, with mimalloc in place of musl's allocator (slow, and it
-# keeps the memory a long-running program frees), for the -musl image. The binaries are in
-# target/<arch>-unknown-linux-<gnu|musl>/release/contmon; the release files, in out/, are an archive of each:
+# with zig as the linker: one linked against glibc, which needs glibc 2.28 or later (RHEL/Alma/Rocky 8, Debian 10,
+# Ubuntu 18.10 and newer) and gets glibc's allocator, for the default image; and one static, with mimalloc in place of
+# musl's allocator (slow, and it keeps the memory a long-running program frees), for the -musl image. The binaries are
+# in target/<arch>-unknown-linux-<gnu|musl>/release/contmon; the release files, in out/, are an archive of each:
 # contmon-<arch>-linux-gnu.tar.gz and contmon-<arch>-linux-musl.tar.gz, flat (`tar xz contmon` extracts the binary),
-# with the binary, the README and the licenses.
+# with the binary, the README, the changelog and the licenses.
 #
 #   scripts/package.sh [x86_64|aarch64]
 #
@@ -20,7 +20,7 @@ case "${arch}" in
 esac
 cd "$(dirname "$0")/.."
 [[ -f web/dist/index.html ]] || { echo "web/dist is missing: mise run web:build" >&2; exit 1; }
-glibc=2.31
+glibc=2.28
 musl=${arch}-unknown-linux-musl
 gnu=${arch}-unknown-linux-gnu
 rustup target add "${musl}" "${gnu}" >/dev/null
@@ -54,6 +54,16 @@ check() {
 }
 check "${bin_gnu}" "dynamically linked, interpreter ${loader},"
 check "${bin_musl}" "statically linked"
+# The glibc one asks for no symbol version newer than the floor, and links nothing but glibc's own libraries: a library
+# found on the build machine wouldn't be in the image or on the machines it's run on.
+newest=$(readelf -W -V "${bin_gnu}" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -1)
+[[ "$(printf '%s\n' "${newest}" "${glibc}" | sort -V | tail -1)" == "${glibc}" ]] || {
+  echo "${bin_gnu} needs glibc ${newest}, newer than ${glibc}" >&2
+  exit 1
+}
+needed=$(readelf -d "${bin_gnu}" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+others=$(grep -Ev '^(libc|libm|libpthread|libdl|librt)\.so\.[0-9]+$|^ld-linux' <<<"${needed}" || true)
+[[ -z "${others}" ]] || { echo "${bin_gnu} links more than glibc: ${others//$'\n'/ }" >&2; exit 1; }
 # Stripped, so no symbols: mimalloc's messages are in the binary only if it is.
 grep -qa 'mimalloc: error' "${bin_musl}" || { echo "${bin_musl} has no mimalloc" >&2; exit 1; }
 
@@ -67,9 +77,9 @@ for libc in gnu musl; do
   rm -rf "${stage}"
   mkdir -p "${stage}"
   install -m 0755 "${!bin}" "${stage}/contmon"
-  install -m 0644 README.md LICENSE-MIT LICENSE-APACHE "${stage}/"
+  install -m 0644 README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE "${stage}/"
   # The same files give the same archive: no owner, times or order of the machine it was made on.
-  tar -C "${stage}" --owner=0 --group=0 --numeric-owner --sort=name --mtime=@0 -c contmon README.md LICENSE-MIT \
-    LICENSE-APACHE | gzip -n > "out/${name}.tar.gz"
+  tar -C "${stage}" --owner=0 --group=0 --numeric-owner --sort=name --mtime=@0 -c contmon README.md CHANGELOG.md \
+    LICENSE-MIT LICENSE-APACHE | gzip -n > "out/${name}.tar.gz"
 done
 echo "${version}:" out/contmon-"${arch}"-linux-*
