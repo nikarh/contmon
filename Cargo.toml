@@ -76,3 +76,6 @@ opt-level = 0
 
 [profile.e2e.package."*"]
 opt-level = 3
+
+[target.'cfg(target_env = "musl")'.dependencies]
+libmimalloc-sys = { version = "0.1.49", features = ["override"] }
