@@ -5,14 +5,15 @@
 # musl's allocator (slow, and it keeps the memory a long-running program frees), for the -musl image. The binaries are
 # in target/<arch>-unknown-linux-<gnu|musl>/release/contmon; the release files, in out/, are an archive of each:
 # contmon-<arch>-linux-gnu.tar.gz and contmon-<arch>-linux-musl.tar.gz, flat (`tar xz contmon` extracts the binary),
-# with the binary, the README, the changelog and the licenses. Each binary carries the list of crates it was built from
-# (cargo-auditable's .dep-v0 section), which `cargo audit bin`, Syft, Trivy and Grype read.
+# with the binary, the README, the changelog and the licenses, and the SBOM of each, <archive>.spdx.json. Each binary
+# carries the list of crates it was built from (cargo-auditable's .dep-v0 section), which `cargo audit bin`, Syft,
+# Trivy and Grype read; the SBOM is Syft's reading of it.
 #
 #   scripts/package.sh [x86_64|aarch64]
 #
 # The arch is x86_64 by default; aarch64 is cross-built on any host.
 #
-# Needs zig, cargo-zigbuild and cargo-auditable (mise run package installs them) and a built frontend (web/dist).
+# Needs zig, cargo-zigbuild, cargo-auditable and syft (mise run package installs them), jq and a built frontend (web/dist).
 set -euo pipefail
 arch=${1:-x86_64}
 case "${arch}" in
@@ -88,5 +89,9 @@ for libc in gnu musl; do
   # The same files give the same archive: no owner, times or order of the machine it was made on.
   tar -C "${stage}" --owner=0 --group=0 --numeric-owner --sort=name --mtime=@0 -c contmon README.md CHANGELOG.md \
     LICENSE-MIT LICENSE-APACHE | gzip -n > "out/${name}.tar.gz"
+  sbom=out/${name}.tar.gz.spdx.json
+  SYFT_CHECK_FOR_APP_UPDATE=false syft scan -q "out/${name}.tar.gz" -o "spdx-json=${sbom}"
+  jq -e '[.packages[] | select(.name == "contmon")] | length == 1' "${sbom}" > /dev/null \
+    || { echo "${sbom} doesn't list the contmon crate" >&2; exit 1; }
 done
 echo "${version}:" out/contmon-"${arch}"-linux-*

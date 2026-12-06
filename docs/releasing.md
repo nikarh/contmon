@@ -29,6 +29,7 @@ newest file:
 | --- | --- |
 | `contmon-x86_64-linux-gnu.tar.gz`, `contmon-aarch64-linux-gnu.tar.gz` | The binary linked against glibc (2.28 or later) |
 | `contmon-x86_64-linux-musl.tar.gz`, `contmon-aarch64-linux-musl.tar.gz` | The static binary (musl, with mimalloc) |
+| `contmon-<arch>-linux-<gnu\|musl>.tar.gz.spdx.json` | The SBOM of each archive (SPDX 2.3 JSON, by Syft): the crates its binary is built from |
 | `SHA256SUMS`, `SHA256SUMS.asc` | Checksums of all of the above and their detached GPG signature |
 
 Each archive is flat: `contmon` (mode 0755), `README.md`, `CHANGELOG.md`, `LICENSE-MIT` and `LICENSE-APACHE`, so

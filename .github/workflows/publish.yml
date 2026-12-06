@@ -59,7 +59,7 @@ jobs:
           key: zig-${{ hashFiles('mise.toml') }}
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          install_args: node zig github:rust-cross/cargo-zigbuild github:rust-secure-code/cargo-auditable
+          install_args: node zig github:rust-cross/cargo-zigbuild github:rust-secure-code/cargo-auditable syft
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.npm

@@ -268,6 +268,7 @@ them, so this extracts just the executable into the current directory:
 curl -fL https://github.com/nikarh/contmon/releases/latest/download/contmon-x86_64-linux-gnu.tar.gz | tar xz contmon
 ```
 
+Next to each archive is its SBOM, `<archive>.spdx.json` (SPDX), which lists the crates the binary is built from.
 `SHA256SUMS.asc` is a signature of the checksums, so you can verify a download:
 
 ```sh
