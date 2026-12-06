@@ -3,7 +3,8 @@
 node = "26.13.1"
 git-cliff = "2.14.2"
 cargo-deny = "0.22.2"
-# Static (musl) builds, the bundled SQLite included: the end-to-end VM runs them.
+# Release builds (glibc 2.31 and static musl, the bundled SQLite included), and the static builds the end-to-end VM
+# runs.
 zig = "0.17.1"
 "github:rust-cross/cargo-zigbuild" = "0.24.1"
 
@@ -73,8 +74,13 @@ description = "Release build with the frontend embedded"
 depends = ["web:build"]
 run = "cargo build --locked --release"
 
+[tasks.package]
+description = "Release builds (glibc and static musl) with the frontend embedded: release files in out/, the images' binaries in image/"
+depends = ["web:build"]
+run = "scripts/package.sh"
+
 [tasks.docker]
-description = "Build the Docker image (contmon:dev)"
+description = "Build the Docker image, linked against glibc (contmon:dev); --build-arg VARIANT=musl for the static one"
 run = "docker build -t contmon:dev ."
 
 [tasks.e2e]

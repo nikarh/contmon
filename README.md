@@ -236,7 +236,18 @@ WebSocket only if its `Origin` matches the `Host` or `X-Forwarded-Host` header. 
 `contmon healthcheck`.
 
 Images are published to `ghcr.io/nikarh/contmon`. Releases are tagged `X.Y.Z`, `X.Y` and `latest`, and the newest
-build of `main` is tagged `main` and `sha-<commit>`.
+build of `main` is tagged `main` and `sha-<commit>`. Every tag comes in two variants, both for x86_64 and neither
+with a shell or anything else of a distribution:
+
+| Tags | |
+| --- | --- |
+| `latest`, `X.Y.Z`, `X.Y`, `main`, ... | Contmon linked against glibc, with glibc's loader and the few libraries it needs (from Debian). The default |
+| `latest-musl`, `X.Y.Z-musl`, `X.Y-musl`, `main-musl`, ... | The static musl binary alone |
+
+The musl build links [mimalloc](https://github.com/microsoft/mimalloc) in place of musl's allocator, which is slow
+and keeps the memory a long-running program frees; Contmon and SQLite both allocate with it. It runs with mimalloc's
+defaults, which can be changed with its [environment variables](https://microsoft.github.io/mimalloc/environment.html)
+(for example `MIMALLOC_PURGE_DELAY=0` hands freed memory back at once). The glibc build uses glibc's allocator.
 
 ### Without Docker
 
