@@ -5,13 +5,14 @@
 # musl's allocator (slow, and it keeps the memory a long-running program frees), for the -musl image. The binaries are
 # in target/<arch>-unknown-linux-<gnu|musl>/release/contmon; the release files, in out/, are an archive of each:
 # contmon-<arch>-linux-gnu.tar.gz and contmon-<arch>-linux-musl.tar.gz, flat (`tar xz contmon` extracts the binary),
-# with the binary, the README, the changelog and the licenses.
+# with the binary, the README, the changelog and the licenses. Each binary carries the list of crates it was built from
+# (cargo-auditable's .dep-v0 section), which `cargo audit bin`, Syft, Trivy and Grype read.
 #
 #   scripts/package.sh [x86_64|aarch64]
 #
 # The arch is x86_64 by default; aarch64 is cross-built on any host.
 #
-# Needs zig and cargo-zigbuild (mise run package installs them) and a built frontend (web/dist).
+# Needs zig, cargo-zigbuild and cargo-auditable (mise run package installs them) and a built frontend (web/dist).
 set -euo pipefail
 arch=${1:-x86_64}
 case "${arch}" in
@@ -24,9 +25,11 @@ glibc=2.28
 musl=${arch}-unknown-linux-musl
 gnu=${arch}-unknown-linux-gnu
 rustup target add "${musl}" "${gnu}" >/dev/null
-cargo zigbuild --locked --release --target "${musl}"
+# cargo auditable runs `cargo zigbuild` with itself as rustc's wrapper for this workspace's crates, which embeds the
+# dependency list in the binary.
+cargo auditable zigbuild --locked --release --target "${musl}"
 # The suffix sets the oldest glibc the binary runs with.
-cargo zigbuild --locked --release --target "${gnu}.${glibc}"
+cargo auditable zigbuild --locked --release --target "${gnu}.${glibc}"
 bin_musl=target/${musl}/release/contmon
 bin_gnu=target/${gnu}/release/contmon
 
@@ -64,6 +67,10 @@ newest=$(readelf -W -V "${bin_gnu}" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//'
 needed=$(readelf -d "${bin_gnu}" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
 others=$(grep -Ev '^(libc|libm|libpthread|libdl|librt)\.so\.[0-9]+$|^ld-linux' <<<"${needed}" || true)
 [[ -z "${others}" ]] || { echo "${bin_gnu} links more than glibc: ${others//$'\n'/ }" >&2; exit 1; }
+# Both carry their dependency list (stripping keeps the section).
+for binary in "${bin_musl}" "${bin_gnu}"; do
+  readelf -S -W "${binary}" | grep -q ' \.dep-v0 ' || { echo "${binary} has no dependency list" >&2; exit 1; }
+done
 # Stripped, so no symbols: mimalloc's messages are in the binary only if it is.
 grep -qa 'mimalloc: error' "${bin_musl}" || { echo "${bin_musl} has no mimalloc" >&2; exit 1; }
 
