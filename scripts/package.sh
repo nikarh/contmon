@@ -5,7 +5,7 @@
 # musl's allocator (slow, and it keeps the memory a long-running program frees), for the -musl image. The binaries are
 # in target/<arch>-unknown-linux-<gnu|musl>/release/contmon; the release files, in out/, are an archive of each:
 # contmon-<arch>-linux-gnu.tar.gz and contmon-<arch>-linux-musl.tar.gz, flat (`tar xz contmon` extracts the binary),
-# with the binary, the README and the licenses.
+# with the binary, the README, the changelog and the licenses.
 #
 #   scripts/package.sh [x86_64|aarch64]
 #
@@ -77,9 +77,9 @@ for libc in gnu musl; do
   rm -rf "${stage}"
   mkdir -p "${stage}"
   install -m 0755 "${!bin}" "${stage}/contmon"
-  install -m 0644 README.md LICENSE-MIT LICENSE-APACHE "${stage}/"
+  install -m 0644 README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE "${stage}/"
   # The same files give the same archive: no owner, times or order of the machine it was made on.
-  tar -C "${stage}" --owner=0 --group=0 --numeric-owner --sort=name --mtime=@0 -c contmon README.md LICENSE-MIT \
-    LICENSE-APACHE | gzip -n > "out/${name}.tar.gz"
+  tar -C "${stage}" --owner=0 --group=0 --numeric-owner --sort=name --mtime=@0 -c contmon README.md CHANGELOG.md \
+    LICENSE-MIT LICENSE-APACHE | gzip -n > "out/${name}.tar.gz"
 done
 echo "${version}:" out/contmon-"${arch}"-linux-*

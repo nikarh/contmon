@@ -30,7 +30,7 @@ newest file:
 | `contmon-x86_64-linux-musl.tar.gz`, `contmon-aarch64-linux-musl.tar.gz` | The static binary (musl, with mimalloc) |
 | `SHA256SUMS`, `SHA256SUMS.asc` | Checksums of all of the above and their detached GPG signature |
 
-Each archive is flat: `contmon` (mode 0755), `README.md`, `LICENSE-MIT` and `LICENSE-APACHE`, so
+Each archive is flat: `contmon` (mode 0755), `README.md`, `CHANGELOG.md`, `LICENSE-MIT` and `LICENSE-APACHE`, so
 `curl -L <url> | tar xz contmon` extracts the executable. There are no bare binaries next to them.
 
 Dependabot's pull requests are merged by the **Auto-merge** workflow once every required check is green.
