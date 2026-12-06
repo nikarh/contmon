@@ -7,12 +7,14 @@
    request titled `Release vX.Y.Z` with the release notes as its body.
 2. Review and merge it. The **Release** workflow tags the merge commit and creates the GitHub release with the notes.
 3. The **Publish** workflow builds the binaries for x86_64 and aarch64 with the frontend embedded (`mise run package`
-   and `scripts/package.sh aarch64`, with zig: for each, one linked against glibc 2.28, one static with musl and
-   mimalloc), wraps each in a `FROM scratch` image (the glibc one with glibc's loader and libraries), checks the amd64
-   ones run read-only without capabilities and reach Docker and that the glibc ones have every library their binary
-   needs, pushes them for linux/amd64 and linux/arm64 to `ghcr.io/nikarh/contmon` as `X.Y.Z`, `X.Y` and `latest`
-   (glibc) and the same with `-musl`, writes `SHA256SUMS` and its GPG signature, and uploads everything to the
-   release.
+   and `scripts/package.sh aarch64`, with zig and cargo-auditable, which embeds the list of crates in each binary: for
+   each arch, one linked against glibc 2.28, one static with musl and mimalloc), wraps each in a `FROM scratch` image
+   (the glibc one with glibc's loader and libraries, and the `libc6` package's dpkg record for scanners), checks the
+   amd64 ones run read-only without capabilities and reach Docker and that the glibc ones have every library their
+   binary needs, pushes them for linux/amd64 and linux/arm64 to `ghcr.io/nikarh/contmon` as `X.Y.Z`, `X.Y` and
+   `latest` (glibc) and the same with `-musl`, with BuildKit's SBOM and provenance attestations, signs GitHub
+   attestations of the provenance and the SBOM of each image (pushed to the registry too) and each archive, writes
+   `SHA256SUMS` and its GPG signature, and uploads everything to the release.
 
 Every push to `main` also updates the `latest` pre-release (the **Latest** workflow): the tag moves to the new
 commit, the notes list the unreleased changes, and Publish uploads the same files, signed the same way, with the
@@ -28,6 +30,7 @@ newest file:
 | --- | --- |
 | `contmon-x86_64-linux-gnu.tar.gz`, `contmon-aarch64-linux-gnu.tar.gz` | The binary linked against glibc (2.28 or later) |
 | `contmon-x86_64-linux-musl.tar.gz`, `contmon-aarch64-linux-musl.tar.gz` | The static binary (musl, with mimalloc) |
+| `contmon-<arch>-linux-<gnu\|musl>.tar.gz.spdx.json` | The SBOM of each archive (SPDX 2.3 JSON, by Syft): the crates its binary is built from |
 | `SHA256SUMS`, `SHA256SUMS.asc` | Checksums of all of the above and their detached GPG signature |
 
 Each archive is flat: `contmon` (mode 0755), `README.md`, `CHANGELOG.md`, `LICENSE-MIT` and `LICENSE-APACHE`, so

@@ -243,7 +243,7 @@ variants, neither with a shell or anything else of a distribution:
 
 | Tags | |
 | --- | --- |
-| `latest`, `X.Y.Z`, `X.Y`, `main`, ... | Contmon linked against glibc, with glibc's loader and the few libraries it needs (from Debian). The default |
+| `latest`, `X.Y.Z`, `X.Y`, `main`, ... | Contmon linked against glibc, with glibc's loader and the few libraries it needs (from Debian), and Debian's record of the `libc6` package they come from, so image scanners see which glibc it is. The default |
 | `latest-musl`, `X.Y.Z-musl`, `X.Y-musl`, `main-musl`, ... | The static musl binary alone |
 
 The musl build links [mimalloc](https://github.com/microsoft/mimalloc) in place of musl's allocator, which is slow
@@ -268,6 +268,7 @@ them, so this extracts just the executable into the current directory:
 curl -fL https://github.com/nikarh/contmon/releases/latest/download/contmon-x86_64-linux-gnu.tar.gz | tar xz contmon
 ```
 
+Next to each archive is its SBOM, `<archive>.spdx.json` (SPDX), which lists the crates the binary is built from.
 `SHA256SUMS.asc` is a signature of the checksums, so you can verify a download:
 
 ```sh
@@ -281,6 +282,39 @@ tar xzf contmon-x86_64-linux-gnu.tar.gz contmon
 
 The signing key is "contmon releases", `0713017E40A7EAB192F21513721DD30CD2484D59`.
 [docs/releasing.md](docs/releasing.md) describes how releases are made.
+
+### Verifying
+
+Every release file and image is built by the Publish workflow, which signs a
+[provenance attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations) of it (which
+workflow built it, from which commit) and one of its SBOM. The GitHub CLI checks them:
+
+```sh
+# Built from this repository by its workflow:
+gh attestation verify contmon-x86_64-linux-gnu.tar.gz --repo nikarh/contmon
+gh attestation verify oci://ghcr.io/nikarh/contmon:latest --repo nikarh/contmon
+# The signed SBOM (an image has one for each platform):
+gh attestation verify contmon-x86_64-linux-gnu.tar.gz --repo nikarh/contmon \
+  --predicate-type https://spdx.dev/Document/v2.3 --format json --jq '.[].verificationResult.statement.predicate'
+```
+
+The binary itself lists the crates it is built from
+([cargo-auditable](https://github.com/rust-secure-code/cargo-auditable)), so scanners read them from the executable or
+the image without the SBOM: `cargo audit bin contmon`, `syft contmon`, `trivy rootfs .`,
+`grype ghcr.io/nikarh/contmon:latest`. The glibc image also carries Debian's record of the `libc6` package its
+libraries come from, so scanners match glibc against Debian's advisories; the `-musl` image has nothing but the binary.
+The images carry BuildKit's SBOM and provenance attestations too:
+
+```sh
+docker buildx imagetools inspect ghcr.io/nikarh/contmon:latest --format '{{json .SBOM}}'
+docker buildx imagetools inspect ghcr.io/nikarh/contmon:latest --format '{{json .Provenance}}'
+```
+
+To list what a release file's SBOM holds:
+
+```sh
+jq -r '.packages[] | "\(.name) \(.versionInfo)"' contmon-x86_64-linux-gnu.tar.gz.spdx.json
+```
 
 ## Development
 

@@ -46,6 +46,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # Signed attestations (Sigstore, through GitHub's OIDC token) of the images and the release archives.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,7 +62,7 @@ jobs:
           key: zig-${{ hashFiles('mise.toml') }}
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          install_args: node zig github:rust-cross/cargo-zigbuild
+          install_args: node zig github:rust-cross/cargo-zigbuild github:rust-secure-code/cargo-auditable syft
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.npm
@@ -113,6 +116,10 @@ jobs:
               --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
             # A library the image lacks fails here, not where it's deployed.
             docker run --rm contmon:$variant --version
+            # Scanners see the crates in the binary, and the glibc one's libc6 package.
+            sbom=$(SYFT_CHECK_FOR_APP_UPDATE=false syft scan -q "docker:contmon:$variant" -o json)
+            jq -e 'any(.artifacts[]; .name == "contmon" and .type == "rust-crate")' <<<"$sbom" > /dev/null
+            [[ $variant != gnu ]] || jq -e 'any(.artifacts[]; .name == "libc6" and .type == "deb")' <<<"$sbom" > /dev/null
           done
       - name: Check both run read-only, without capabilities, as nobody, and reach Docker
         run: |
@@ -136,6 +143,7 @@ jobs:
             check "$variant"
           done
       - name: Push the images (amd64 and arm64)
+        id: push
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -157,13 +165,96 @@ jobs:
             [[ $variant == gnu ]] || suffix=-$variant
             refs=()
             for tag in "${tags[@]}"; do refs+=(--tag "$IMAGE:$tag$suffix"); done
-            # No provenance attestation: unused, it would show as an unknown/unknown platform in the index.
-            docker buildx build --builder multi --provenance=false -f Dockerfile.ci --build-arg VARIANT=$variant \
-              --platform linux/amd64,linux/arm64 --push "${labels[@]}" "${refs[@]}" .
+            # With BuildKit's attestations of each platform: an SBOM (its Syft scan of the image, which reads the
+            # crates in the binary and, in the glibc one, the libc6 package) and SLSA provenance. Its max mode records
+            # the build's arguments and the Dockerfile: VARIANT and the labels above, nothing secret. They show as
+            # unknown/unknown platforms in the index.
+            docker buildx build --builder multi --sbom=true --provenance=mode=max -f Dockerfile.ci \
+              --build-arg VARIANT=$variant --platform linux/amd64,linux/arm64 --push "${labels[@]}" "${refs[@]}" .
             digest=$(docker buildx imagetools inspect "$IMAGE:${tags[0]}$suffix" --format '{{.Manifest.Digest}}')
+            echo "$variant-digest=$digest" >> "$GITHUB_OUTPUT"
             echo "Pushed \`$IMAGE\` ($variant): ${tags[*]/%/$suffix}, digest \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
             echo >> "$GITHUB_STEP_SUMMARY"
+            # The SBOM of each platform's image, for the signed attestations below.
+            for platform in amd64 arm64; do
+              SYFT_CHECK_FOR_APP_UPDATE=false syft scan -q --platform linux/$platform "registry:$IMAGE@$digest" \
+                -o "spdx-json=$RUNNER_TEMP/sbom-$variant-$platform.spdx.json"
+            done
           done
+      # Signed with GitHub's Sigstore identity of this workflow: `gh attestation verify` checks a file or an image was
+      # built here. Provenance of each image (the index of both platforms) and of the archives, and the SBOM of each.
+      # The images' attestations are pushed to the registry too.
+      - name: Attest the provenance of the glibc image
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.gnu-digest }}
+          push-to-registry: true
+          # Storage records are for repositories of organizations only.
+          create-storage-record: false
+      - name: Attest the SBOM of the glibc image (amd64)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.gnu-digest }}
+          sbom-path: ${{ runner.temp }}/sbom-gnu-amd64.spdx.json
+          push-to-registry: true
+          create-storage-record: false
+      - name: Attest the SBOM of the glibc image (arm64)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.gnu-digest }}
+          sbom-path: ${{ runner.temp }}/sbom-gnu-arm64.spdx.json
+          push-to-registry: true
+          create-storage-record: false
+      - name: Attest the provenance of the musl image
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.musl-digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: Attest the SBOM of the musl image (amd64)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.musl-digest }}
+          sbom-path: ${{ runner.temp }}/sbom-musl-amd64.spdx.json
+          push-to-registry: true
+          create-storage-record: false
+      - name: Attest the SBOM of the musl image (arm64)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.musl-digest }}
+          sbom-path: ${{ runner.temp }}/sbom-musl-arm64.spdx.json
+          push-to-registry: true
+          create-storage-record: false
+      - name: Attest the provenance of the archives
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: out/*.tar.gz
+      - name: Attest the SBOM of contmon-x86_64-linux-gnu.tar.gz
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: out/contmon-x86_64-linux-gnu.tar.gz
+          sbom-path: out/contmon-x86_64-linux-gnu.tar.gz.spdx.json
+      - name: Attest the SBOM of contmon-x86_64-linux-musl.tar.gz
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: out/contmon-x86_64-linux-musl.tar.gz
+          sbom-path: out/contmon-x86_64-linux-musl.tar.gz.spdx.json
+      - name: Attest the SBOM of contmon-aarch64-linux-gnu.tar.gz
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: out/contmon-aarch64-linux-gnu.tar.gz
+          sbom-path: out/contmon-aarch64-linux-gnu.tar.gz.spdx.json
+      - name: Attest the SBOM of contmon-aarch64-linux-musl.tar.gz
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: out/contmon-aarch64-linux-musl.tar.gz
+          sbom-path: out/contmon-aarch64-linux-musl.tar.gz.spdx.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
