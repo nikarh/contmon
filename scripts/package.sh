@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Release builds of Contmon (with the frontend embedded) in out/, which are also the binaries of the two images. Built
-# twice, with zig as the linker: contmon-<arch>-linux-gnu, linked against glibc, which needs glibc 2.31 or later (Debian
-# 11, Ubuntu 20.04) and gets glibc's allocator, for the default image; and contmon-<arch>-linux-musl, static, with
-# mimalloc in place of musl's allocator (slow, and it keeps the memory a long-running program frees), for the -musl
-# image. Each also comes as a .tar.gz with the README and the licenses.
+# Release builds of Contmon (with the frontend embedded), which are also the binaries of the two images. Built twice,
+# with zig as the linker: one linked against glibc, which needs glibc 2.31 or later (Debian 11, Ubuntu 20.04) and gets
+# glibc's allocator, for the default image; and one static, with mimalloc in place of musl's allocator (slow, and it
+# keeps the memory a long-running program frees), for the -musl image. The binaries are in
+# target/<arch>-unknown-linux-<gnu|musl>/release/contmon; the release files, in out/, are an archive of each:
+# contmon-<arch>-linux-gnu.tar.gz and contmon-<arch>-linux-musl.tar.gz, flat (`tar xz contmon` extracts the binary),
+# with the binary, the README and the licenses.
 #
 #   scripts/package.sh [x86_64|aarch64]
 #
@@ -61,11 +63,13 @@ rm -f out/contmon-"${arch}"-linux-*
 for libc in gnu musl; do
   name=contmon-${arch}-linux-${libc}
   bin=bin_${libc}
-  cp "${!bin}" "out/${name}"
-  stage=target/package/contmon
+  stage=target/package/${name}
   rm -rf "${stage}"
   mkdir -p "${stage}"
-  cp "${!bin}" README.md LICENSE-MIT LICENSE-APACHE "${stage}/"
-  tar -C target/package -czf "out/${name}.tar.gz" contmon
+  install -m 0755 "${!bin}" "${stage}/contmon"
+  install -m 0644 README.md LICENSE-MIT LICENSE-APACHE "${stage}/"
+  # The same files give the same archive: no owner, times or order of the machine it was made on.
+  tar -C "${stage}" --owner=0 --group=0 --numeric-owner --sort=name --mtime=@0 -c contmon README.md LICENSE-MIT \
+    LICENSE-APACHE | gzip -n > "out/${name}.tar.gz"
 done
 echo "${version}:" out/contmon-"${arch}"-linux-*

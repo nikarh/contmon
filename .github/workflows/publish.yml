@@ -79,7 +79,7 @@ jobs:
             for variant in gnu musl; do
               root=ci-rootfs/${arch%:*}-$variant
               mkdir -p "$root"
-              install -m 755 "out/contmon-${arch#*:}-linux-$variant" "$root/contmon"
+              install -m 755 "target/${arch#*:}-unknown-linux-$variant/release/contmon" "$root/contmon"
               # A new named volume copies this mode, so any uid can create the database.
               mkdir -m 1777 "$root/data"
             done
@@ -107,7 +107,7 @@ jobs:
           set -euo pipefail
           for variant in gnu musl; do
             docker build -f Dockerfile.ci --build-arg TARGETARCH=amd64 --build-arg VARIANT=$variant -t contmon:$variant \
-              --label "org.opencontainers.image.version=$(out/contmon-x86_64-linux-musl --version | cut -d' ' -f2)" \
+              --label "org.opencontainers.image.version=$(ci-rootfs/amd64-musl/contmon --version | cut -d' ' -f2)" \
               --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
             # A library the image lacks fails here, not where it's deployed.
             docker run --rm contmon:$variant --version
@@ -140,14 +140,14 @@ jobs:
           set -euo pipefail
           if [[ $TAG == latest ]]; then
             # The version too, with + as - (tags can't have +): 0.2.0-dev.205+abc1234 is 0.2.0-dev.205-abc1234.
-            version=$(out/contmon-x86_64-linux-musl --version | cut -d' ' -f2)
+            version=$(ci-rootfs/amd64-musl/contmon --version | cut -d' ' -f2)
             tags=(main "sha-$(git rev-parse HEAD)" "${version//+/-}")
           else
             version=${TAG#v}
             tags=("$version" "${version%.*}" latest)
           fi
           docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
-          labels=(--label "org.opencontainers.image.version=$(out/contmon-x86_64-linux-musl --version | cut -d' ' -f2)"
+          labels=(--label "org.opencontainers.image.version=$(ci-rootfs/amd64-musl/contmon --version | cut -d' ' -f2)"
             --label "org.opencontainers.image.revision=$(git rev-parse HEAD)")
           # glibc under the plain tags, musl under the same with -musl.
           for variant in gnu musl; do
