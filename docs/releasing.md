@@ -23,8 +23,9 @@ newest file:
 
 | Asset | Contents |
 | --- | --- |
-| `contmon-x86_64-unknown-linux-musl` | The static binary |
-| `contmon-x86_64-unknown-linux-musl.tar.gz` | The binary, the README and the licenses |
+| `contmon-x86_64-linux-gnu` | The binary linked against glibc (2.31 or later) |
+| `contmon-x86_64-linux-musl` | The static binary (musl, with mimalloc) |
+| `contmon-x86_64-linux-gnu.tar.gz`, `contmon-x86_64-linux-musl.tar.gz` | Each binary, the README and the licenses |
 | `SHA256SUMS`, `SHA256SUMS.asc` | Checksums of all of the above and their detached GPG signature |
 
 Dependabot's pull requests are merged by the **Auto-merge** workflow once every required check is green.

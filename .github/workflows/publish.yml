@@ -73,7 +73,7 @@ jobs:
           for variant in gnu musl; do
             root=ci-rootfs/amd64-$variant
             mkdir -p "$root"
-            install -m 755 "image/contmon-x86_64-$variant" "$root/contmon"
+            install -m 755 "out/contmon-x86_64-linux-$variant" "$root/contmon"
             # A new named volume copies this mode, so any uid can create the database.
             mkdir -m 1777 "$root/data"
           done
@@ -84,7 +84,7 @@ jobs:
           set -euo pipefail
           for variant in gnu musl; do
             docker build -f Dockerfile.ci --build-arg TARGETARCH=amd64 --build-arg VARIANT=$variant -t contmon:$variant \
-              --label "org.opencontainers.image.version=$(image/contmon-x86_64-musl --version | cut -d' ' -f2)" \
+              --label "org.opencontainers.image.version=$(out/contmon-x86_64-linux-musl --version | cut -d' ' -f2)" \
               --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
             # A library the image lacks fails here, not where it's deployed.
             docker run --rm contmon:$variant --version

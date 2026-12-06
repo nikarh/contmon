@@ -251,13 +251,20 @@ defaults, which can be changed with its [environment variables](https://microsof
 
 ### Without Docker
 
-Every [release](https://github.com/nikarh/contmon/releases) includes a static binary for x86_64 Linux with no
-dependencies, and the `latest` pre-release has the newest build of `main`. `SHA256SUMS.asc` is a signature of the
-checksums, so you can verify a download:
+Every [release](https://github.com/nikarh/contmon/releases) includes both builds for x86_64 Linux, the same as in
+the images, and the `latest` pre-release has the newest build of `main`:
+
+| File | |
+| --- | --- |
+| `contmon-x86_64-linux-gnu` | Linked against glibc: needs glibc 2.31 or later (Debian 11, Ubuntu 20.04 and newer) |
+| `contmon-x86_64-linux-musl` | Static, with no dependencies; allocates with mimalloc (see above) |
+
+Each also comes as a `.tar.gz` with the README and the licenses. `SHA256SUMS.asc` is a signature of the checksums, so
+you can verify a download:
 
 ```sh
 base=https://github.com/nikarh/contmon/releases/latest/download
-curl -fL -O "$base/contmon-x86_64-unknown-linux-musl" -O "$base/SHA256SUMS" -O "$base/SHA256SUMS.asc"
+curl -fL -O "$base/contmon-x86_64-linux-gnu" -O "$base/SHA256SUMS" -O "$base/SHA256SUMS.asc"
 curl -fL https://raw.githubusercontent.com/nikarh/contmon/main/docs/signing-key.asc | gpg --import
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS

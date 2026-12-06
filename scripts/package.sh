@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Release builds of Contmon (with the frontend embedded): the release files in out/, the binaries of the two images
-# in image/. Built twice, with zig as the linker: linked against glibc, which needs glibc 2.31 or later (Debian 11,
-# Ubuntu 20.04) and gets glibc's allocator, for the default image; and static (musl), with mimalloc in place of musl's
-# allocator (slow, and it keeps the memory a long-running program frees), for the release file and the -musl image.
+# Release builds of Contmon (with the frontend embedded) in out/, which are also the binaries of the two images. Built
+# twice, with zig as the linker: contmon-<arch>-linux-gnu, linked against glibc, which needs glibc 2.31 or later (Debian
+# 11, Ubuntu 20.04) and gets glibc's allocator, for the default image; and contmon-<arch>-linux-musl, static, with
+# mimalloc in place of musl's allocator (slow, and it keeps the memory a long-running program frees), for the -musl
+# image. Each also comes as a .tar.gz with the README and the licenses.
 #
 #   scripts/package.sh [x86_64|aarch64]
 #
@@ -33,15 +34,16 @@ if [[ "${arch}" == "$(uname -m)" ]]; then
   done
 fi
 
-rm -rf out image
-mkdir -p out image
-cp "${bin_musl}" "out/contmon-${musl}"
-stage=target/package/contmon
-rm -rf "${stage}"
-mkdir -p "${stage}"
-cp "${bin_musl}" README.md LICENSE-MIT LICENSE-APACHE "${stage}/"
-tar -C target/package -czf "out/contmon-${musl}.tar.gz" contmon
-# The images' binaries: not release files.
-cp "${bin_musl}" "image/contmon-${arch}-musl"
-cp "${bin_gnu}" "image/contmon-${arch}-gnu"
-echo "${version}: out/contmon-${musl}, out/contmon-${musl}.tar.gz, image/contmon-${arch}-musl, image/contmon-${arch}-gnu"
+rm -rf out
+mkdir -p out
+for libc in gnu musl; do
+  name=contmon-${arch}-linux-${libc}
+  bin=bin_${libc}
+  cp "${!bin}" "out/${name}"
+  stage=target/package/contmon
+  rm -rf "${stage}"
+  mkdir -p "${stage}"
+  cp "${!bin}" README.md LICENSE-MIT LICENSE-APACHE "${stage}/"
+  tar -C target/package -czf "out/${name}.tar.gz" contmon
+done
+echo "${version}:" out/*

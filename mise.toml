@@ -75,7 +75,7 @@ depends = ["web:build"]
 run = "cargo build --locked --release"
 
 [tasks.package]
-description = "Release builds (glibc and static musl) with the frontend embedded: release files in out/, the images' binaries in image/"
+description = "Release builds (glibc and static musl) with the frontend embedded, in out/"
 depends = ["web:build"]
 run = "scripts/package.sh"
 
