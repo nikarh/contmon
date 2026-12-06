@@ -3,8 +3,9 @@ name: Publish
 # Builds the binaries once, then: pushes the container images to ghcr.io, and signs and uploads the release files.
 # Runs when a release is published (images `X.Y.Z`, `X.Y` and `latest`), and for the `latest` pre-release when the
 # Latest workflow calls it (images `main`, `sha-<commit>` and the version, e.g. `0.2.0-dev.205-abc1234`). The plain
-# tags are Contmon linked against glibc; the same tags with `-musl` the static musl binary alone. Run by hand, it
-# publishes a release's tag again.
+# tags are Contmon linked against glibc; the same tags with `-musl` the static musl binary alone; each for linux/amd64
+# and linux/arm64. The release files are both builds for x86_64 and aarch64. Run by hand, it publishes a release's tag
+# again.
 on:
   release:
     types: [published]
@@ -41,7 +42,7 @@ jobs:
       github.repository_owner == 'nikarh'
       && (github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: write
@@ -68,19 +69,40 @@ jobs:
           CONTMON_VERSION_SUFFIX: ${{ inputs.version-suffix }}
         run: |
           set -euo pipefail
-          # Builds the frontend first; checks both binaries report the version.
+          # Builds the frontend first. Checks each binary is of its arch, the glibc one dynamic and the musl one static
+          # with mimalloc, and that the x86_64 ones report the version.
           mise run package
+          # Cross-built on this runner.
+          scripts/package.sh aarch64
 
-          for variant in gnu musl; do
-            root=ci-rootfs/amd64-$variant
-            mkdir -p "$root"
-            install -m 755 "out/contmon-x86_64-linux-$variant" "$root/contmon"
-            # A new named volume copies this mode, so any uid can create the database.
-            mkdir -m 1777 "$root/data"
+          for arch in amd64:x86_64 arm64:aarch64; do
+            for variant in gnu musl; do
+              root=ci-rootfs/${arch%:*}-$variant
+              mkdir -p "$root"
+              install -m 755 "out/contmon-${arch#*:}-linux-$variant" "$root/contmon"
+              # A new named volume copies this mode, so any uid can create the database.
+              mkdir -m 1777 "$root/data"
+            done
           done
           ldd ci-rootfs/amd64-gnu/contmon | grep -q 'libc.so.6 =>'
           if ldd ci-rootfs/amd64-musl/contmon > /dev/null 2>&1; then echo "the musl binary isn't static" >&2; exit 1; fi
-      - name: Build the images
+      - name: Check the glibc images have every library their binary needs
+        run: |
+          set -euo pipefail
+          # A builder of images of several platforms, also for pushing them.
+          docker buildx create --name multi --driver docker-container > /dev/null
+          # The arm64 image can't run here: its files are checked against what its binary asks for instead.
+          for arch in amd64 arm64; do
+            docker buildx build --builder multi -q -f Dockerfile.ci --target gnu-$arch --platform linux/$arch \
+              --output type=local,dest="$RUNNER_TEMP/check/$arch" .
+            loader=$(readelf -l ci-rootfs/$arch-gnu/contmon | sed -n 's/.*interpreter: \(.*\)\]/\1/p')
+            [[ -e $RUNNER_TEMP/check/$arch$loader ]] || { echo "the $arch glibc image has no $loader" >&2; exit 1; }
+            readelf -d ci-rootfs/$arch-gnu/contmon | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | while read -r lib; do
+              found=$(find "$RUNNER_TEMP/check/$arch" -name "$lib")
+              [[ -n $found ]] || { echo "the $arch glibc image has no $lib" >&2; exit 1; }
+            done
+          done
+      - name: Build the images (amd64)
         run: |
           set -euo pipefail
           for variant in gnu musl; do
@@ -111,7 +133,7 @@ jobs:
           for variant in gnu musl; do
             check "$variant"
           done
-      - name: Push the images
+      - name: Push the images (amd64 and arm64)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -125,15 +147,17 @@ jobs:
             tags=("$version" "${version%.*}" latest)
           fi
           docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          labels=(--label "org.opencontainers.image.version=$(out/contmon-x86_64-linux-musl --version | cut -d' ' -f2)"
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)")
           # glibc under the plain tags, musl under the same with -musl.
           for variant in gnu musl; do
             suffix=
             [[ $variant == gnu ]] || suffix=-$variant
-            for tag in "${tags[@]}"; do
-              docker tag contmon:$variant "$IMAGE:$tag$suffix"
-              docker push "$IMAGE:$tag$suffix"
-            done
-            digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:${tags[0]}$suffix")
+            refs=()
+            for tag in "${tags[@]}"; do refs+=(--tag "$IMAGE:$tag$suffix"); done
+            docker buildx build --builder multi -f Dockerfile.ci --build-arg VARIANT=$variant \
+              --platform linux/amd64,linux/arm64 --push "${labels[@]}" "${refs[@]}" .
+            digest=$(docker buildx imagetools inspect "$IMAGE:${tags[0]}$suffix" --format '{{.Manifest.Digest}}')
             echo "Pushed \`$IMAGE\` ($variant): ${tags[*]/%/$suffix}, digest \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
             echo >> "$GITHUB_STEP_SUMMARY"
           done

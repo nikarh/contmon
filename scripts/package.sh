@@ -7,6 +7,8 @@
 #
 #   scripts/package.sh [x86_64|aarch64]
 #
+# The arch is x86_64 by default; aarch64 is cross-built on any host.
+#
 # Needs zig and cargo-zigbuild (mise run package installs them) and a built frontend (web/dist).
 set -euo pipefail
 arch=${1:-x86_64}
@@ -34,8 +36,28 @@ if [[ "${arch}" == "$(uname -m)" ]]; then
   done
 fi
 
-rm -rf out
+# Built for the arch it was run on, the binaries checked the version above; for any, that each is an ELF of the arch,
+# the glibc one dynamic (its loader is in the image) and the musl one static with mimalloc in it.
+case "${arch}" in
+  x86_64) machine=x86-64 loader=/lib64/ld-linux-x86-64.so.2 ;;
+  aarch64) machine="ARM aarch64" loader=/lib/ld-linux-aarch64.so.1 ;;
+esac
+check() {
+  local description
+  description=$(file -b "$1")
+  [[ "${description}" == *", ${machine},"* && "${description}" == *"$2"* ]] || {
+    echo "$1 isn't ${machine}, $2: ${description}" >&2
+    exit 1
+  }
+}
+check "${bin_gnu}" "dynamically linked, interpreter ${loader},"
+check "${bin_musl}" "statically linked"
+# Stripped, so no symbols: mimalloc's messages are in the binary only if it is.
+grep -qa 'mimalloc: error' "${bin_musl}" || { echo "${bin_musl} has no mimalloc" >&2; exit 1; }
+
+# Only this arch's files are replaced: the other arch's stay.
 mkdir -p out
+rm -f out/contmon-"${arch}"-linux-*
 for libc in gnu musl; do
   name=contmon-${arch}-linux-${libc}
   bin=bin_${libc}
@@ -46,4 +68,4 @@ for libc in gnu musl; do
   cp "${!bin}" README.md LICENSE-MIT LICENSE-APACHE "${stage}/"
   tar -C target/package -czf "out/${name}.tar.gz" contmon
 done
-echo "${version}:" out/*
+echo "${version}:" out/contmon-"${arch}"-linux-*

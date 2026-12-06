@@ -238,8 +238,8 @@ WebSocket only if its `Origin` matches the `Host` or `X-Forwarded-Host` header. 
 Images are published to `ghcr.io/nikarh/contmon`. Releases are tagged `X.Y.Z`, `X.Y` and `latest`, and the newest
 build of `main` is tagged `main`. Each build of `main` is also tagged `sha-<commit>` and with its version, such as
 `0.2.0-dev.205-abc1234`: the number of commits up to it, then the commit (`contmon --version` says
-`0.2.0-dev.205+abc1234`; tags can't have `+`). Every tag comes in two variants, both for x86_64 and neither with a
-shell or anything else of a distribution:
+`0.2.0-dev.205+abc1234`; tags can't have `+`). Every tag is for both linux/amd64 and linux/arm64, and comes in two
+variants, neither with a shell or anything else of a distribution:
 
 | Tags | |
 | --- | --- |
@@ -253,13 +253,13 @@ defaults, which can be changed with its [environment variables](https://microsof
 
 ### Without Docker
 
-Every [release](https://github.com/nikarh/contmon/releases) includes both builds for x86_64 Linux, the same as in
-the images, and the `latest` pre-release has the newest build of `main`:
+Every [release](https://github.com/nikarh/contmon/releases) includes both builds for x86_64 and aarch64 Linux, the
+same as in the images, and the `latest` pre-release has the newest build of `main`:
 
 | File | |
 | --- | --- |
-| `contmon-x86_64-linux-gnu` | Linked against glibc: needs glibc 2.31 or later (Debian 11, Ubuntu 20.04 and newer) |
-| `contmon-x86_64-linux-musl` | Static, with no dependencies; allocates with mimalloc (see above) |
+| `contmon-x86_64-linux-gnu`, `contmon-aarch64-linux-gnu` | Linked against glibc: needs glibc 2.31 or later (Debian 11, Ubuntu 20.04 and newer) |
+| `contmon-x86_64-linux-musl`, `contmon-aarch64-linux-musl` | Static, with no dependencies; allocates with mimalloc (see above) |
 
 Each also comes as a `.tar.gz` with the README and the licenses. `SHA256SUMS.asc` is a signature of the checksums, so
 you can verify a download:
