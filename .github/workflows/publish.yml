@@ -94,8 +94,8 @@ jobs:
           docker buildx create --name multi --driver docker-container > /dev/null
           # The arm64 image can't run here: its files are checked against what its binary asks for instead.
           for arch in amd64 arm64; do
-            docker buildx build --builder multi -q -f Dockerfile.ci --target gnu-$arch --platform linux/$arch \
-              --output type=local,dest="$RUNNER_TEMP/check/$arch" .
+            docker buildx build --builder multi --provenance=false -q -f Dockerfile.ci --target gnu-$arch \
+              --platform linux/$arch --output type=local,dest="$RUNNER_TEMP/check/$arch" .
             loader=$(readelf -l ci-rootfs/$arch-gnu/contmon | sed -n 's/.*interpreter: \(.*\)\]/\1/p')
             [[ -e $RUNNER_TEMP/check/$arch$loader ]] || { echo "the $arch glibc image has no $loader" >&2; exit 1; }
             readelf -d ci-rootfs/$arch-gnu/contmon | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | while read -r lib; do
@@ -107,7 +107,8 @@ jobs:
         run: |
           set -euo pipefail
           for variant in gnu musl; do
-            docker build -f Dockerfile.ci --build-arg TARGETARCH=amd64 --build-arg VARIANT=$variant -t contmon:$variant \
+            docker build --provenance=false -f Dockerfile.ci --build-arg TARGETARCH=amd64 --build-arg VARIANT=$variant \
+              -t contmon:$variant \
               --label "org.opencontainers.image.version=$(ci-rootfs/amd64-musl/contmon --version | cut -d' ' -f2)" \
               --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
             # A library the image lacks fails here, not where it's deployed.
@@ -156,7 +157,8 @@ jobs:
             [[ $variant == gnu ]] || suffix=-$variant
             refs=()
             for tag in "${tags[@]}"; do refs+=(--tag "$IMAGE:$tag$suffix"); done
-            docker buildx build --builder multi -f Dockerfile.ci --build-arg VARIANT=$variant \
+            # No provenance attestation: unused, it would show as an unknown/unknown platform in the index.
+            docker buildx build --builder multi --provenance=false -f Dockerfile.ci --build-arg VARIANT=$variant \
               --platform linux/amd64,linux/arm64 --push "${labels[@]}" "${refs[@]}" .
             digest=$(docker buildx imagetools inspect "$IMAGE:${tags[0]}$suffix" --format '{{.Manifest.Digest}}')
             echo "Pushed \`$IMAGE\` ($variant): ${tags[*]/%/$suffix}, digest \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
