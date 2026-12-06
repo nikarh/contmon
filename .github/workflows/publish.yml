@@ -2,8 +2,9 @@ name: Publish
 
 # Builds the binaries once, then: pushes the container images to ghcr.io, and signs and uploads the release files.
 # Runs when a release is published (images `X.Y.Z`, `X.Y` and `latest`), and for the `latest` pre-release when the
-# Latest workflow calls it (images `main` and `sha-<commit>`). The plain tags are Contmon linked against glibc; the
-# same tags with `-musl` the static musl binary alone. Run by hand, it publishes a release's tag again.
+# Latest workflow calls it (images `main`, `sha-<commit>` and the version, e.g. `0.2.0-dev.205-abc1234`). The plain
+# tags are Contmon linked against glibc; the same tags with `-musl` the static musl binary alone. Run by hand, it
+# publishes a release's tag again.
 on:
   release:
     types: [published]
@@ -13,7 +14,7 @@ on:
         type: string
         required: true
       version-suffix:
-        description: Appended to the version from Cargo.toml, e.g. -dev+abc1234
+        description: Appended to the version from Cargo.toml, e.g. -dev.205+abc1234 (commits up to it, and the commit)
         type: string
         default: ""
   workflow_dispatch:
@@ -116,7 +117,9 @@ jobs:
         run: |
           set -euo pipefail
           if [[ $TAG == latest ]]; then
-            tags=(main "sha-$(git rev-parse HEAD)")
+            # The version too, with + as - (tags can't have +): 0.2.0-dev.205+abc1234 is 0.2.0-dev.205-abc1234.
+            version=$(out/contmon-x86_64-linux-musl --version | cut -d' ' -f2)
+            tags=(main "sha-$(git rev-parse HEAD)" "${version//+/-}")
           else
             version=${TAG#v}
             tags=("$version" "${version%.*}" latest)

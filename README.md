@@ -236,8 +236,10 @@ WebSocket only if its `Origin` matches the `Host` or `X-Forwarded-Host` header. 
 `contmon healthcheck`.
 
 Images are published to `ghcr.io/nikarh/contmon`. Releases are tagged `X.Y.Z`, `X.Y` and `latest`, and the newest
-build of `main` is tagged `main` and `sha-<commit>`. Every tag comes in two variants, both for x86_64 and neither
-with a shell or anything else of a distribution:
+build of `main` is tagged `main`. Each build of `main` is also tagged `sha-<commit>` and with its version, such as
+`0.2.0-dev.205-abc1234`: the number of commits up to it, then the commit (`contmon --version` says
+`0.2.0-dev.205+abc1234`; tags can't have `+`). Every tag comes in two variants, both for x86_64 and neither with a
+shell or anything else of a distribution:
 
 | Tags | |
 | --- | --- |
