@@ -13,7 +13,7 @@ COPY web/ ./
 RUN npm run build
 
 # A static musl binary, built natively for each target platform, with mimalloc in place of musl's allocator.
-FROM rust:1.100.0-alpine AS build-musl
+FROM rust:1.100.1-alpine AS build-musl
 RUN apk add --no-cache musl-dev gcc
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rust-toolchain.toml build.rs ./
@@ -34,7 +34,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 # Linked against Debian's glibc, built natively for each target platform; the libraries it needs go along, at the
 # paths its loader looks in.
-FROM rust:1.100.0-slim-trixie AS build-gnu
+FROM rust:1.100.1-slim-trixie AS build-gnu
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
