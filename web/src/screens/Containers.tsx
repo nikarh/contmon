@@ -8,7 +8,7 @@ import { useContainers } from '../api/hooks'
 import { Grid } from '../components/Grid'
 import { ConditionDot, StatusBadge } from '../components/ui'
 import type { Column } from '../lib/columns'
-import { bytes, length, repoOf, shortImage, tagOf } from '../lib/format'
+import { length, repoOf, shortImage, tagOf } from '../lib/format'
 import { CONDITION_RANK, STATUS_LABELS } from '../lib/labels'
 import { oneOf } from '../lib/oneOf'
 import { navigate } from '../lib/router'
@@ -24,11 +24,6 @@ const GRADE_RANK: Partial<Record<string, number>> = { A: 5, B: 4, C: 3, D: 2, F:
 
 const DIM = classes.dim ?? ''
 const NOTICE = classes.notice ?? ''
-
-function yesNo(value: boolean | null | undefined, yes: string, no: string): string {
-  if (value === null || value === undefined) return ''
-  return value ? yes : no
-}
 
 function columns(now: number): Column<ContainerRow>[] {
   return [
@@ -62,7 +57,9 @@ function columns(now: number): Column<ContainerRow>[] {
       headerName: 'Problem',
       colId: 'problem',
       valueGetter: ({ data }) => data?.issues[0]?.title ?? '',
-      width: 200,
+      // The problem and the image share what is left of the width: no more columns than a desktop window shows.
+      flex: 1,
+      minWidth: 160,
       cellClass: DIM,
     },
     {
@@ -82,48 +79,39 @@ function columns(now: number): Column<ContainerRow>[] {
       cellClass: ({ value }: { value: number }) => (value > 0 ? classes.warn : classes.dim),
     },
     {
-      headerName: 'Role',
-      colId: 'role',
-      valueGetter: ({ data }) => (data?.role === 'oneshot' ? 'One-shot' : 'Service'),
-      fits: ['One-shot'],
-      cellClass: DIM,
-    },
-    {
-      headerName: 'Project',
-      colId: 'project',
-      valueGetter: ({ data }) => data?.project ?? '',
-      width: 120,
-      cellClass: DIM,
-    },
-    {
       headerName: 'Image',
       colId: 'image',
-      valueGetter: ({ data }) => (data?.image ? shortImage(repoOf(data.image.reference)) : ''),
-      width: 230,
-      cellClass: 'mono',
-    },
-    {
-      headerName: 'Tag',
-      colId: 'tag',
-      valueGetter: ({ data }) => (data?.image ? tagOf(data.image.reference) : ''),
-      width: 110,
+      valueGetter: ({ data }) => {
+        const reference = data?.image?.reference
+        if (reference === undefined) return ''
+        return `${shortImage(repoOf(reference))}:${tagOf(reference)}`
+      },
+      flex: 1,
+      minWidth: 200,
       cellClass: 'mono',
     },
     {
       headerName: 'Version',
       colId: 'version',
       valueGetter: ({ data }) => data?.image?.version ?? '',
-      width: 110,
+      width: 130,
       cellClass: 'mono',
-    },
-    {
-      headerName: 'Update',
-      colId: 'update',
-      valueGetter: ({ data }) =>
-        data?.updateAvailable ? (data.updateAvailable.version ?? 'pulled') : '',
-      headerTooltip: 'A newer image of its tag is on the host, not running yet',
-      width: 100,
-      cellClass: NOTICE,
+      headerTooltip:
+        'The running image’s version, and a newer image of its tag on the host, not running yet',
+      cellRenderer: ({ data }: Cell) =>
+        data && (
+          <>
+            {data.image?.version}
+            {data.updateAvailable && (
+              <span className={NOTICE}>
+                {data.image?.version == null ? '→ ' : ' → '}
+                {data.updateAvailable.version ?? 'pulled'}
+              </span>
+            )}
+          </>
+        ),
+      getQuickFilterText: ({ data }) =>
+        `${data.image?.version ?? ''} ${data.updateAvailable ? 'update' : ''}`,
     },
     {
       headerName: 'Grade',
@@ -139,55 +127,6 @@ function columns(now: number): Column<ContainerRow>[] {
             {data.grade}
           </span>
         ),
-    },
-    {
-      headerName: 'User',
-      colId: 'user',
-      valueGetter: ({ data }) => (data?.user == null ? '' : data.user === '' ? 'root' : data.user),
-      width: 110,
-      cellClass: 'mono',
-    },
-    {
-      headerName: 'Read-only',
-      colId: 'readOnly',
-      valueGetter: ({ data }) => yesNo(data?.readOnly, 'yes', 'no'),
-      fits: ['Read-only'],
-    },
-    {
-      headerName: 'Memory',
-      colId: 'memory',
-      valueGetter: ({ data }) => data?.memory ?? 0,
-      valueFormatter: ({ value }: { value: number }) => (value > 0 ? bytes(value) : 'unlimited'),
-      type: 'rightAligned',
-      fits: ['unlimited', '1023 MiB'],
-    },
-    {
-      headerName: 'Health check',
-      colId: 'healthcheck',
-      valueGetter: ({ data }) => (data?.hasHealthcheck === true ? (data.health ?? 'yes') : 'none'),
-      width: 110,
-    },
-    {
-      headerName: 'Restart policy',
-      colId: 'restartPolicy',
-      valueGetter: ({ data }) => data?.restartPolicy ?? '',
-      width: 130,
-      cellClass: 'mono',
-    },
-    {
-      headerName: 'Image size',
-      colId: 'imageSize',
-      valueGetter: ({ data }) => data?.imageSize ?? 0,
-      valueFormatter: ({ value }: { value: number }) => (value > 0 ? bytes(value) : ''),
-      type: 'rightAligned',
-      fits: ['1023.9 MiB'],
-    },
-    {
-      headerName: 'Mounts',
-      colId: 'mounts',
-      field: 'mounts',
-      type: 'rightAligned',
-      fits: ['Mounts'],
     },
   ]
 }
