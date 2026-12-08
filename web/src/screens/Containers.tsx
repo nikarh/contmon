@@ -14,6 +14,7 @@ import { oneOf } from '../lib/oneOf'
 import { navigate } from '../lib/router'
 import { useNow } from '../lib/useNow'
 import classes from './Containers.module.css'
+import { cx } from '../lib/cx'
 
 type Show = 'all' | 'service' | 'oneshot' | 'problems'
 const SHOWS: Show[] = ['all', 'service', 'oneshot', 'problems']
@@ -156,7 +157,7 @@ export function ContainersScreen() {
   )
   const archivedCount = (containers.data ?? []).filter((c) => c.archived).length
   return (
-    <div className={classes.screen}>
+    <div className={cx('fill', classes.screen)}>
       <div className={classes.filters}>
         <div className={classes.searchRow}>
           <TextInput
