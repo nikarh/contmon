@@ -224,6 +224,11 @@
   border-top: 1px solid var(--hairline);
 }
 
+.check:last-child,
+.tableRow:last-child {
+  padding-bottom: 0;
+}
+
 .checkIcon {
   flex: none;
   margin-top: 1px;
