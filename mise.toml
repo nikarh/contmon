@@ -27,6 +27,11 @@ description = "Run Contmon against the local Docker and the Vite dev server at h
 depends = ["web:install"]
 run = "scripts/dev.sh"
 
+[tasks."dev:remote"]
+description = "The Vite dev server at http://localhost:5173 on a Contmon running elsewhere: mise run dev:remote <url> (see scripts/dev-remote.sh)"
+depends = ["web:install"]
+run = "scripts/dev-remote.sh"
+
 [tasks.fmt]
 description = "Format Rust and frontend code"
 depends = ["web:install"]

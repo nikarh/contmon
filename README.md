@@ -323,6 +323,9 @@ most:
 
 - `mise run dev` runs Contmon against this machine's Docker (read-only) and serves the UI with hot reload at
   http://localhost:5173.
+- `mise run dev:remote <url>` serves only the UI, with hot reload at http://localhost:5173, on a Contmon running
+  elsewhere (its containers, read-only as always). Behind a proxy that signs people in, put a signed-in browser's
+  session cookie (`name=value`) in `CONTMON_UI_COOKIE` or `dev/remote-cookie`.
 - `mise run check` runs the format checks, clippy, oxlint, the type check, the tests and cargo-deny, and checks that
   the generated files are up to date.
 - `mise run e2e` runs the end-to-end scenarios in a VM (see [e2e/README.md](e2e/README.md)).
