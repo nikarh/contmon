@@ -76,7 +76,10 @@ The Images tab lists every image the container has run, each with a pin to roll 
 
 ## Events
 
-The events page lists everything that happened, newest first. You can filter it by severity and by kind.
+The events page lists everything that happened, newest first, and loads older events as you scroll. You can filter
+it by severity and by kind. On a desktop they are in a grid, and clicking one opens it with its details, such as the
+images before and after an update or the settings a configuration change changed. On a phone they are in a list
+whose events unfold to show them.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/events-desktop-dark.webp">

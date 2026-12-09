@@ -122,11 +122,16 @@ try {
         await page.waitForTimeout(700)
         // A tall page through a viewport as tall as it (up to the cut), not a full-page capture: that one is taken
         // in slices, with the tab bar of a phone in each, and widgets measured for the smaller viewport.
-        // It ends below the last text in it: a panel may be taller than what is in it.
+        // It ends below the last text in it: a panel may be taller than what is in it. A grid counts as a whole (it
+        // scrolls its rows itself, and has rows out of its view).
         if (whole) {
           const height = await page.evaluate(() => {
             const bottoms = [...document.querySelectorAll('body *')]
-              .filter((e) => e.children.length === 0 && e.textContent.trim() !== '')
+              .filter(
+                (e) =>
+                  e.classList.contains('ag-root-wrapper') ||
+                  (e.children.length === 0 && e.textContent.trim() !== '' && e.closest('.ag-root-wrapper') === null),
+              )
               .map((e) => e.getBoundingClientRect().bottom + window.scrollY)
             return Math.ceil(Math.max(...bottoms) + 32)
           })
