@@ -6,7 +6,7 @@ import {
   IconCircleX,
   IconInfoCircle,
 } from '@tabler/icons-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import type {
   ContainerDetail,
@@ -17,7 +17,9 @@ import type {
 } from '../api/generated/model'
 import type { Range } from '../api/generated/rpc'
 import { useArchive, useContainer, useTimeline } from '../api/hooks'
+import { EventGrid } from '../components/EventGrid'
 import { EventList } from '../components/EventList'
+import { useTier } from '../lib/columns'
 import { RangePicker } from '../components/Timeline'
 import { TimelineBar } from '../components/TimelineBar'
 import { ConditionDot, Copyable, Facts, RoleTag, StatusBadge } from '../components/ui'
@@ -33,6 +35,9 @@ const TABS: Tab[] = ['events', 'config', 'images']
 
 export function ContainerScreen({ id, tab }: { id: number; tab: string | null }) {
   const detail = useContainer(id)
+  const filter = useMemo(() => ({ container: id }), [id])
+  // A list on a phone, the page scrolling; a grid where there is room for its columns.
+  const phone = useTier() === 'phone'
   const current: Tab = oneOf(TABS, tab) ? tab : 'events'
   if (detail.isPending) {
     return (
@@ -53,7 +58,7 @@ export function ContainerScreen({ id, tab }: { id: number; tab: string | null })
   }
   const d = detail.data
   return (
-    <div className={classes.screen}>
+    <div className={cx('fill', classes.screen)}>
       <Header detail={d} />
       <Issues detail={d} />
       <Summary detail={d} />
@@ -70,11 +75,18 @@ export function ContainerScreen({ id, tab }: { id: number; tab: string | null })
           { value: 'images', label: 'Images' },
         ]}
       />
-      {current === 'events' && (
-        <section className="panel">
-          <EventList filter={{ container: id }} showName={false} />
-        </section>
-      )}
+      {current === 'events' &&
+        (phone ? (
+          <section className="panel">
+            <EventList filter={filter} showName={false} />
+          </section>
+        ) : (
+          <EventGrid
+            filter={filter}
+            showName={false}
+            empty={{ title: 'No events', hint: 'Nothing has happened to this container yet.' }}
+          />
+        ))}
       {current === 'config' && <Configuration current={d.current} />}
       {current === 'images' && <Images detail={d} />}
     </div>

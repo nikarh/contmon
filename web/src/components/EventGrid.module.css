@@ -1,0 +1,74 @@
+.time {
+  color: var(--ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.name {
+  font-weight: 620;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The kind, in the severity's color, after its dot. */
+.kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--tone) 70%, var(--ink-dim));
+}
+
+.kind[data-tone='info'] {
+  color: var(--ink-dim);
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+[data-tone='info'] .dot {
+  background: var(--ink-faint);
+}
+
+.missed {
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 3px;
+  font-size: 11px;
+  color: var(--ink-dim);
+  border: 1px dashed var(--hairline-strong);
+  white-space: nowrap;
+}
+
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.detailsTop {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 13px;
+  color: var(--ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.message {
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* An event's details, under its message: not indented below a dot, as in a list. */
+.details > .flush {
+  margin: 0;
+}
