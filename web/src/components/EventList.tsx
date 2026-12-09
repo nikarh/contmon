@@ -3,7 +3,7 @@ import { IconChevronDown, IconInbox } from '@tabler/icons-react'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { useEffect, useState } from 'react'
 
-import type { Change, Event, ImageRef } from '../api/generated/model'
+import type { Event, ImageRef } from '../api/generated/model'
 import { useEvents, type EventFilter } from '../api/hooks'
 import { full, shortId, shortImage, when } from '../lib/format'
 import { KIND_LABELS } from '../lib/labels'
@@ -12,23 +12,7 @@ import { useNow } from '../lib/useNow'
 import { Copyable } from './ui'
 import classes from './EventList.module.css'
 import { cx } from '../lib/cx'
-
-function isImage(value: unknown): value is ImageRef {
-  return typeof value === 'object' && value !== null && 'pin' in value && 'id' in value
-}
-
-function isChanges(value: unknown): value is Change[] {
-  return (
-    Array.isArray(value) && value.every((c) => typeof c === 'object' && c !== null && 'path' in c)
-  )
-}
-
-/** What an event says beyond its message: the images of an update, the changes of a configuration. */
-function hasDetails(event: Event): boolean {
-  const d = event.data
-  if (d === null) return false
-  return isImage(d.old) || isChanges(d.changes) || typeof d.output === 'string'
-}
+import { hasDetails, isChanges, isImage } from '../lib/eventData'
 
 function ImageLine({ label, image }: { label: string; image: ImageRef }) {
   return (
@@ -46,10 +30,10 @@ function ImageLine({ label, image }: { label: string; image: ImageRef }) {
   )
 }
 
-function Details({ event }: { event: Event }) {
+export function Details({ event, className }: { event: Event; className?: string | undefined }) {
   const d = event.data ?? {}
   return (
-    <div className={classes.details}>
+    <div className={cx(classes.details, className)}>
       {isImage(d.old) && <ImageLine label="Before" image={d.old} />}
       {isImage(d.new) && <ImageLine label="After" image={d.new} />}
       {isImage(d.old) && (
@@ -155,8 +139,9 @@ function usePageOffset(): [(element: HTMLDivElement | null) => void, number] {
   return [setElement, top]
 }
 
-/** Events, newest first, loaded as the page scrolls; the page itself scrolls (a phone's toolbar hides). With a
- * `limit`, only the latest few. */
+/** Events, newest first, loaded a page at a time as the page scrolls, and only those in view rendered; the page
+ * itself scrolls (a phone's toolbar hides). With a `limit`, only the latest few. Wider windows have them in a grid
+ * (EventGrid). */
 export function EventList({
   filter,
   showName = true,
