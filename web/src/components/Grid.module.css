@@ -1,6 +1,7 @@
-/* A screen tall, between the page's header and the tab bar: scrolling the page takes what is above it (search,
- * filters) out of view, and the grid has the whole screen. It scrolls its rows itself, so that its header stays in
- * view; the page couldn't keep it there, as the grid scrolls sideways (a sideways scroller holds its sticky header). */
+/* On a phone or a tablet, a screen tall, between the page's header and the tab bar: scrolling the page takes what is
+ * above it (search, filters) out of view, and the grid has the whole screen. It scrolls its rows itself, so that its
+ * header stays in view; the page couldn't keep it there, as the grid scrolls sideways (a sideways scroller holds its
+ * sticky header). */
 .grid {
   position: relative;
   flex: none;
@@ -14,8 +15,10 @@
 }
 
 @media (min-width: 62em) {
-  /* No tab bar. */
+  /* No tab bar, and room for what is above it: the grid takes the height its screen (a .fill one, the grid its last
+   * child) has left, and the page doesn't scroll. */
   .grid {
-    height: calc(100dvh - var(--header-height) - 36px);
+    flex: 1 1 0;
+    height: auto;
   }
 }
