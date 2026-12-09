@@ -127,9 +127,9 @@ pub struct EventsParams {
     /// One tracked container's events; all when unset.
     #[cfg_attr(test, ts(optional))]
     pub container: Option<i64>,
-    /// Older than this event id.
+    /// Where the page starts: pass back `nextCursor` of the previous page; omit for the newest page. Opaque.
     #[cfg_attr(test, ts(optional))]
-    pub before: Option<i64>,
+    pub cursor: Option<String>,
     /// 1 to 500; 100 when unset.
     #[cfg_attr(test, ts(optional))]
     pub limit: Option<i64>,
@@ -348,9 +348,10 @@ pub struct Event {
 #[cfg_attr(test, derive(TS), ts(export, export_to = "model.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct EventPage {
+    /// Newest first: by time, then by id.
     pub events: Vec<Event>,
-    /// There are older ones.
-    pub more: bool,
+    /// Where the next page starts, for `cursor`; only when this page is full. The next page may still be empty.
+    pub next_cursor: Option<String>,
 }
 
 #[derive(Debug, Serialize, Clone)]

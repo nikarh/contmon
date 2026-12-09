@@ -323,7 +323,7 @@ mod tests {
     fn parses_batches() {
         let parsed = parse(
             r#"[{"id":"1","method":"meta.get"},
-                {"id":"2","method":"events.list","params":{"container":7,"severities":["critical"]}},
+                {"id":"2","method":"events.list","params":{"container":7,"cursor":"1700-12","severities":["critical"]}},
                 {"id":"3","method":"nope"},
                 {"method":"meta.get"}]"#,
         );
@@ -333,6 +333,7 @@ mod tests {
             panic!("expected events.list");
         };
         assert_eq!(p.container, Some(7));
+        assert_eq!(p.cursor.as_deref(), Some("1700-12"));
         assert!(matches!(&parsed[2], (Some(id), Err(_)) if id == "3"));
         assert!(matches!(parsed[3], (None, Err(_))));
         assert!(matches!(&parse("42")[..], [(None, Err(_))]));

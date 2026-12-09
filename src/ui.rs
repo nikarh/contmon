@@ -10,7 +10,7 @@ use crate::api::{
     EventsParams, HistoryItem, ImageView, InstanceView, Issue, LiveEvent, Meta, RpcError,
     SettingsInfo, Timeline, TimelineRow,
 };
-use crate::db::{EventQuery, EventRow};
+use crate::db::{Cursor, EventQuery, EventRow};
 use crate::identity::Role;
 use crate::monitor::{Live, Shared};
 use crate::state::{Instance, Kind, Settings, Severity, Slot, State, Status};
@@ -380,11 +380,18 @@ pub fn to_events(state: &State, rows: Vec<EventRow>) -> Vec<Event> {
 
 async fn events(shared: &Shared, p: EventsParams) -> Result<EventPage, RpcError> {
     let limit = p.limit.unwrap_or(100).clamp(1, 500);
+    let after = p
+        .cursor
+        .map(|c| c.parse::<Cursor>())
+        .transpose()
+        .map_err(|e| RpcError {
+            code: ErrorCode::BadRequest,
+            message: e.to_string(),
+        })?;
     let query = EventQuery {
         slot: p.container,
-        before: p.before,
-        // One more, to know whether there are more.
-        limit: limit + 1,
+        after,
+        limit,
         severities: p
             .severities
             .unwrap_or_default()
@@ -398,13 +405,16 @@ async fn events(shared: &Shared, p: EventsParams) -> Result<EventPage, RpcError>
             .map(|k| k.as_str().to_owned())
             .collect(),
     };
-    let mut rows = shared.db.events(&query).await.map_err(internal)?;
-    let more = i64::try_from(rows.len()).unwrap_or(i64::MAX) > limit;
-    rows.truncate(usize::try_from(limit).unwrap_or(0));
+    let rows = shared.db.events(&query).await.map_err(internal)?;
+    let full = i64::try_from(rows.len()).unwrap_or(i64::MAX) >= limit;
+    let next_cursor = rows
+        .last()
+        .filter(|_| full)
+        .map(|r| Cursor { ts: r.ts, id: r.id }.to_string());
     let state = shared.state.read().map_err(|_| locked())?;
     Ok(EventPage {
         events: to_events(&state, rows),
-        more,
+        next_cursor,
     })
 }
 

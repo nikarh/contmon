@@ -69,12 +69,48 @@ pub struct EventRow {
     pub data: String,
 }
 
+/// Where a page of events starts: after the event at this time with this id. Events are listed by time, newest
+/// first, and by id among those of the same time, so the next page is what comes after the last event of a page
+/// whatever was added since. As text: `<ts>-<id>`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cursor {
+    pub ts: i64,
+    pub id: i64,
+}
+
+impl std::fmt::Display for Cursor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}-{}", self.ts, self.id)
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("not a cursor: {0:?}")]
+pub struct BadCursor(String);
+
+impl FromStr for Cursor {
+    type Err = BadCursor;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let bad = || BadCursor(s.to_owned());
+        let (ts, id) = s.split_once('-').ok_or_else(bad)?;
+        // Digits only: no sign, no spaces.
+        if ts.is_empty() || !ts.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(bad());
+        }
+        Ok(Self {
+            ts: ts.parse().map_err(|_| bad())?,
+            id: id.parse().map_err(|_| bad())?,
+        })
+    }
+}
+
 /// What to list of the events.
 #[derive(Debug, Clone, Default)]
 pub struct EventQuery {
     pub slot: Option<i64>,
-    /// Older than this id.
-    pub before: Option<i64>,
+    /// Those after this one (older, or as old with a lower id).
+    pub after: Option<Cursor>,
     pub limit: i64,
     /// Only these severities (all when empty).
     pub severities: Vec<String>,
@@ -279,8 +315,14 @@ impl Db {
         if let Some(slot) = q.slot {
             query.push(" AND slot_id = ").push_bind(slot);
         }
-        if let Some(before) = q.before {
-            query.push(" AND id < ").push_bind(before);
+        if let Some(after) = q.after {
+            // A row value: an index on (ts, id) serves it as a range.
+            query
+                .push(" AND (ts, id) < (")
+                .push_bind(after.ts)
+                .push(", ")
+                .push_bind(after.id)
+                .push(")");
         }
         for (column, values) in [
             (" AND severity IN (", &q.severities),
@@ -296,7 +338,7 @@ impl Db {
             }
         }
         query
-            .push(" ORDER BY id DESC LIMIT ")
+            .push(" ORDER BY ts DESC, id DESC LIMIT ")
             .push_bind(q.limit.clamp(1, 500));
         let rows = query.build().fetch_all(&self.pool).await?;
         rows.into_iter()
@@ -411,40 +453,150 @@ mod tests {
         })
     }
 
-    #[tokio::test]
-    async fn events_filter_and_page() {
+    #[test]
+    fn cursors_as_text() {
+        for cursor in [
+            Cursor { ts: 0, id: 0 },
+            Cursor {
+                ts: 1_765_000_000_000,
+                id: 42,
+            },
+            Cursor { ts: 5, id: -3 },
+        ] {
+            assert_eq!(cursor.to_string().parse::<Cursor>().unwrap(), cursor);
+        }
+        assert_eq!(
+            "1700-12".parse::<Cursor>().unwrap(),
+            Cursor { ts: 1700, id: 12 }
+        );
+        for bad in [
+            "",
+            "-",
+            "12",
+            "12-",
+            "-12",
+            "-1-2",
+            "+1-2",
+            " 1-2",
+            "1-2 ",
+            "1-x",
+            "a-1",
+            "1.5-2",
+            "1-2-3",
+            "99999999999999999999-1",
+        ] {
+            assert!(bad.parse::<Cursor>().is_err(), "{bad:?}");
+        }
+    }
+
+    /// Events written in another order than their times, two at the same time, of two slots and severities.
+    async fn out_of_order() -> Db {
         let db = Db::memory().await;
-        let rows = db
-            .write(vec![
-                event(1, 10, Kind::Started, Severity::Info),
-                event(1, 20, Kind::Exited, Severity::Critical),
-                event(2, 30, Kind::Health, Severity::Critical),
-                event(1, 40, Kind::Started, Severity::Info),
-            ])
+        db.write(vec![
+            event(1, 500, Kind::Started, Severity::Info),
+            event(1, 100, Kind::Exited, Severity::Critical),
+            event(2, 400, Kind::Health, Severity::Critical),
+            event(1, 400, Kind::Started, Severity::Info),
+            event(2, 300, Kind::Exited, Severity::Critical),
+        ])
+        .await
+        .unwrap();
+        db
+    }
+
+    /// Every page of a query, `limit` at a time, as the RPC hands them out: the next one after the last of a full
+    /// page. The ids of each page.
+    async fn pages(db: &Db, query: EventQuery) -> Vec<Vec<i64>> {
+        let mut pages = vec![];
+        let mut after = None;
+        loop {
+            let rows = db
+                .events(&EventQuery {
+                    after,
+                    ..query.clone()
+                })
+                .await
+                .unwrap();
+            let full = i64::try_from(rows.len()).unwrap() == query.limit;
+            after = rows
+                .last()
+                .filter(|_| full)
+                .map(|r| Cursor { ts: r.ts, id: r.id });
+            pages.push(rows.into_iter().map(|r| r.id).collect());
+            if after.is_none() {
+                return pages;
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn events_page_by_time_then_id() {
+        let db = out_of_order().await;
+        // ids 1..=5 at times 500, 100, 400, 400, 300: newest first, the later id first of those at 400.
+        let all = EventQuery {
+            limit: 2,
+            ..EventQuery::default()
+        };
+        assert_eq!(
+            pages(&db, all.clone()).await,
+            [vec![1, 4], vec![3, 5], vec![2]]
+        );
+        // A last page that is full: the next one is empty, and has no next one.
+        let one = pages(
+            &db,
+            EventQuery {
+                limit: 5,
+                ..all.clone()
+            },
+        )
+        .await;
+        assert_eq!(one, [vec![1, 4, 3, 5, 2], vec![]]);
+        // The filters hold on every page.
+        let slot = EventQuery {
+            slot: Some(1),
+            ..all.clone()
+        };
+        assert_eq!(pages(&db, slot).await, [vec![1, 4], vec![2]]);
+        let critical = EventQuery {
+            severities: vec!["critical".into()],
+            ..all.clone()
+        };
+        assert_eq!(pages(&db, critical).await, [vec![3, 5], vec![2]]);
+        let kinds = EventQuery {
+            kinds: vec!["started".into(), "exited".into()],
+            ..all
+        };
+        assert_eq!(pages(&db, kinds).await, [vec![1, 4], vec![5, 2], vec![]]);
+    }
+
+    #[tokio::test]
+    async fn events_after_an_event_added_later() {
+        let db = out_of_order().await;
+        let first = pages(
+            &db,
+            EventQuery {
+                limit: 2,
+                ..EventQuery::default()
+            },
+        )
+        .await;
+        assert_eq!(first[0], [1, 4]);
+        // Newer events, and one older than the first page's last, come in: the next page still starts after it.
+        db.write(vec![
+            event(1, 600, Kind::Started, Severity::Info),
+            event(1, 350, Kind::Exited, Severity::Info),
+        ])
+        .await
+        .unwrap();
+        let next = db
+            .events(&EventQuery {
+                after: Some(Cursor { ts: 400, id: 4 }),
+                limit: 2,
+                ..EventQuery::default()
+            })
             .await
             .unwrap();
-        assert_eq!(rows.iter().map(|r| r.id).collect::<Vec<_>>(), [1, 2, 3, 4]);
-        let q = |slot, before, severities: &[&str]| EventQuery {
-            slot,
-            before,
-            limit: 2,
-            severities: severities.iter().map(|s| (*s).to_owned()).collect(),
-            kinds: vec![],
-        };
-        let ids = |rows: Vec<EventRow>| rows.into_iter().map(|r| r.id).collect::<Vec<_>>();
-        assert_eq!(ids(db.events(&q(None, None, &[])).await.unwrap()), [4, 3]);
-        assert_eq!(
-            ids(db.events(&q(None, Some(3), &[])).await.unwrap()),
-            [2, 1]
-        );
-        assert_eq!(
-            ids(db.events(&q(Some(1), None, &[])).await.unwrap()),
-            [4, 2]
-        );
-        assert_eq!(
-            ids(db.events(&q(None, None, &["critical"])).await.unwrap()),
-            [3, 2]
-        );
+        assert_eq!(next.iter().map(|r| r.id).collect::<Vec<_>>(), [3, 7]);
     }
 
     #[tokio::test]
