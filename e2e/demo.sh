@@ -76,8 +76,11 @@ docker rm -f ci-runner legacy-importer >/dev/null 2>&1 || true
 mkdir -p demo/state
 rm -f demo/state/fail
 
-# Nothing sets the clock behind the demo's back.
+# Nothing sets the clock behind the demo's back. Not NTP, and not the daily upgrade either: the clock moving through
+# the days sets off its timer, and an upgrade that re-executes systemd has systemd move the clock to the real time
+# (the time last saved for the clock), ending the demo.
 timedatectl set-ntp false 2>/dev/null || true
+systemctl stop apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service 2>/dev/null || true
 # The name the UI shows for the Docker host.
 grep -q app-server /etc/hosts || echo "127.0.1.1 app-server" >>/etc/hosts
 hostname app-server
