@@ -78,11 +78,11 @@ export function useEvents(filter: EventFilter) {
           ? {}
           : { severities: filter.severities }),
         ...(filter.kinds === undefined || filter.kinds.length === 0 ? {} : { kinds: filter.kinds }),
-        ...(pageParam === null ? {} : { before: pageParam }),
+        ...(pageParam === null ? {} : { cursor: pageParam }),
         limit: PAGE,
       }),
-    initialPageParam: null as number | null,
-    getNextPageParam: (last) => (last.more ? (last.events.at(-1)?.id ?? null) : null),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
   })
 }
 

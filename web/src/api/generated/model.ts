@@ -79,11 +79,15 @@ containerId: string | null, ts: number, kind: Kind, severity: Severity, message:
  */
 data: Record<string, unknown> | null, };
 
-export type EventPage = { events: Array<Event>, 
+export type EventPage = { 
 /**
- * There are older ones.
+ * Newest first: by time, then by id.
  */
-more: boolean, };
+events: Array<Event>, 
+/**
+ * Where the next page starts, for `cursor`; only when this page is full. The next page may still be empty.
+ */
+nextCursor: string | null, };
 
 export type Healthcheck = { test: Array<string>, 
 /**

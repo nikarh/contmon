@@ -14,9 +14,9 @@ export type EventsParams = {
  */
 container?: number, 
 /**
- * Older than this event id.
+ * Where the page starts: pass back `nextCursor` of the previous page; omit for the newest page. Opaque.
  */
-before?: number, 
+cursor?: string, 
 /**
  * 1 to 500; 100 when unset.
  */
