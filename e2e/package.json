@@ -6,6 +6,6 @@
     "node": "26"
   },
   "devDependencies": {
-    "playwright-core": "^1.65.2"
+    "playwright-core": "^1.66.0"
   }
 }
