@@ -2,7 +2,7 @@
 [tools]
 node = "26.13.1"
 git-cliff = "2.14.2"
-cargo-deny = "0.22.2"
+cargo-deny = "0.22.3"
 # Release builds (glibc 2.28 and static musl, the bundled SQLite included), and the static builds the end-to-end VM
 # runs.
 zig = "0.17.1"
@@ -58,7 +58,7 @@ run = "cargo test --locked export_bindings"
 
 [tasks.deny]
 description = "Audit dependencies: advisories, licenses, duplicates, sources"
-run = "cargo deny check"
+run = "cargo deny --all-features check"
 
 [tasks.ci]
 description = "What CI's check job runs: lint, tests, and that generated files and action pins are up to date"

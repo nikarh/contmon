@@ -5,7 +5,8 @@
 1. Run the **Create a release PR** workflow (Actions → Create a release PR → patch / minor / major). It bumps the
    version in `Cargo.toml`, regenerates `CHANGELOG.md` with git-cliff from the conventional commits, and opens a pull
    request titled `Release vX.Y.Z` with the release notes as its body.
-2. Review and merge it. The **Release** workflow tags the merge commit and creates the GitHub release with the notes.
+2. Review and merge it. The **Release** workflow tags the merge commit, creates the GitHub release with the notes,
+   and runs Publish.
 3. The **Publish** workflow builds the binaries for x86_64 and aarch64, in parallel jobs, with the frontend embedded
    (`mise run package x86_64` and `mise run package aarch64`, with zig and cargo-auditable, which embeds the list of
    crates in each binary: for each arch, one linked against glibc 2.28, one static with musl and mimalloc), wraps each
@@ -14,7 +15,8 @@
    every library their binary needs, pushes them for linux/amd64 and linux/arm64 to `ghcr.io/nikarh/contmon` as `X.Y.Z`,
    `X.Y` and `latest` (glibc) and the same with `-musl`, with BuildKit's SBOM and provenance attestations, signs GitHub
    attestations of the provenance and the SBOM of each image (pushed to the registry too) and each archive, writes
-   `SHA256SUMS` and its GPG signature, and uploads everything to the release.
+   `SHA256SUMS` and its GPG signature, and uploads everything to the release. It publishes only a tag whose commit
+   is on `main`.
 
 Every push to `main` also updates the `latest` pre-release (the **Latest** workflow): the tag moves to the new
 commit, the notes list the unreleased changes, and Publish uploads the same files, signed the same way, with the
@@ -36,27 +38,33 @@ newest file:
 Each archive is flat: `contmon` (mode 0755), `README.md`, `CHANGELOG.md`, `LICENSE-MIT` and `LICENSE-APACHE`, so
 `curl -L <url> | tar xz contmon` extracts the executable. There are no bare binaries next to them.
 
-Dependabot's pull requests are merged by the **Auto-merge** workflow once every required check is green.
+Dependabot proposes an update only once it is a week old, and its pull requests are merged by the **Auto-merge**
+workflow once every required check is green, except updates of GitHub Actions, which are merged by hand.
+
+### Credentials
+
+The workflows act with their own `GITHUB_TOKEN`, which is good for one repository and one run: no credential outlives
+a run or reaches another repository. Its events start no workflows, so each workflow starts the next itself: Release
+and Latest call Publish, and Create a release PR approves the checks of the pull request it opens (GitHub holds them
+for approval, as an outside contributor's).
+
+Publish keeps the tools apart from the credentials, one per job: the builds and the images (cargo, npm, zig, syft,
+BuildKit) run with a read-only token and no secrets, the images written to OCI archives; the attestations (GitHub's
+OIDC token, `actions/attest`), the image push (skopeo, `packages: write`), the signing (gpg, with no token at all,
+[`scripts/sign-release.sh`](../scripts/sign-release.sh)) and the upload (gh, `contents: write`) each get only what
+they need, and run nothing else.
 
 ## One-time setup
 
-### Release bot and the `release` environment
+### The `release` environment
 
-The release workflows act as a GitHub App (`nikarh-release-bot`), like the other nikarh repositories: the app needs
-*Contents* and *Pull requests* read & write, and to be installed on the repository. The `release` environment
-(Settings → Environments) only allows the `main` and `release` branches and `v*` tags, and holds these secrets:
+The `release` environment (Settings → Environments) only allows the `main` branch and `v*` tags, and holds the signing
+key, used by Publish's sign job alone:
 
 | Secret | Value |
 | --- | --- |
-| `APP_CLIENT_ID` | The app's client ID (`Iv…`, on the app's settings page) |
-| `APP_PRIVATE_KEY` | A private key of the app (PEM) |
 | `GPG_PRIVATE_KEY` | ASCII armored private key that signs `SHA256SUMS` |
 | `GPG_PASSPHRASE` | Its passphrase |
-
-```sh
-gh secret set APP_CLIENT_ID --env release --repo nikarh/contmon --body <client id>
-gh secret set APP_PRIVATE_KEY --env release --repo nikarh/contmon < release-bot.private-key.pem
-```
 
 ### GPG signing key
 
